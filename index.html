@@ -39,7 +39,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <dialog id="dlg"><h3 id="dt" style="margin:0"></h3><div class="fg" id="fg"></div>
 <div class="row"><button class="b" id="dClr">Clear fields</button><button class="b" id="dCan">Cancel</button><button class="b p" id="dSave">Save to sheet</button></div></dialog>
 <script>
-const API="PASTE_YOUR_WEB_APP_URL_HERE",LIM=300;
+const API="https://script.google.com/macros/s/AKfycbwjVSqDN_8e4lYSiHqc9cYpTtTtUNAQLdChUQ3MVWBqh06527VoJpvZUagDsuw-04mVrA/exec",LIM=300;
 const TABS=[{n:"Procurement Register",h:2},{n:"Duplicate & Flagged Bills",h:6},{n:"Item Master",h:5},{n:"Stock List",h:5}];
 const S={};let cur=0,edit=null,pass="";
 try{pass=sessionStorage.getItem("pc")||""}catch(e){}
