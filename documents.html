@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Sastha Medistek – Document &amp; Dispatch Center</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--tx:#0f172a;--mu:#64748b;--ln:#e2e8f0;
+  --ac:#0f766e;--ac-h:#0d9488;--ac-bg:#f0fdfa;--ac-ln:#99f6e4;
+  --er:#be123c;--er-bg:#fff1f2;
+  --sh:0 1px 3px rgba(15,23,42,.06),0 1px 2px rgba(15,23,42,.04);
+  --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 'Inter',system-ui,-apple-system,sans-serif}
+
+/* Header */
+header{
+  position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--ln);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap
+}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--ac),#0284c7);
+  color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;flex-shrink:0
+}
+.brand h1{margin:0;font-size:15px;font-weight:700}
+.brand p{margin:0;font-size:11px;color:var(--mu)}
+.h-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 13px;
+  border-radius:10px;border:1px solid var(--ln);background:var(--surface);color:var(--tx);
+  font:600 13px/1 inherit;cursor:pointer;box-shadow:var(--sh);text-decoration:none;transition:.15s;white-space:nowrap
+}
+.btn:hover{background:var(--surface2)}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.p:hover{background:var(--ac-h)}
+.btn.d{color:var(--er);border-color:#fecdd3;background:var(--er-bg)}
+.btn.sm{padding:6px 10px;font-size:12px;border-radius:8px}
+
+/* Doc Type Tabs */
+.doc-tabs{
+  display:flex;gap:6px;padding:10px 18px;background:var(--surface);border-bottom:1px solid var(--ln);
+  overflow-x:auto;scrollbar-width:none
+}
+.doc-tabs button{
+  border:1px solid var(--ln);background:var(--surface2);color:var(--mu);padding:8px 14px;
+  border-radius:999px;font:600 12px/1 inherit;cursor:pointer;white-space:nowrap;transition:.15s
+}
+.doc-tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+
+/* Main Workspace */
+.workspace{
+  max-width:1440px;margin:0 auto;padding:16px;
+  display:grid;grid-template-columns:minmax(360px,520px) 1fr;gap:18px;align-items:start
+}
+@media(max-width:1024px){.workspace{grid-template-columns:1fr}}
+
+.panel{
+  background:var(--surface);border:1px solid var(--ln);border-radius:var(--r);
+  padding:16px;box-shadow:var(--sh)
+}
+.sec-title{
+  font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);
+  margin:16px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center
+}
+.sec-title:first-child{margin-top:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media(max-width:520px){.grid2,.grid3{grid-template-columns:1fr}}
+
+label{display:block;font-size:11px;font-weight:600;color:var(--mu);margin-bottom:2px}
+input,select,textarea{
+  width:100%;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;
+  background:var(--bg);color:var(--tx);font:13px/1.35 inherit;outline:none
+}
+input:focus,select:focus,textarea:focus{border-color:var(--ac);background:#fff;box-shadow:0 0 0 3px var(--ac-bg)}
+textarea{resize:vertical;min-height:56px}
+
+/* Line Items Editor */
+.item-card{
+  background:var(--surface2);border:1px solid var(--ln);border-radius:10px;padding:10px;margin-bottom:8px
+}
+.item-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.item-top b{font-size:12px;color:var(--tx)}
+
+/* Live A4 Preview Sheet */
+.preview-wrap{
+  background:#e2e8f0;border-radius:var(--r);padding:16px;overflow:auto
+}
+.a4{
+  width:210mm;min-height:297mm;margin:0 auto;background:#fff;color:#111827;
+  padding:14mm 14mm 12mm;box-shadow:0 10px 30px rgba(15,23,42,.18);
+  font-size:11.5px;line-height:1.4;display:flex;flex-direction:column;justify-content:space-between
+}
+.a4-top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f766e;padding-bottom:10px;gap:12px}
+.co-name{font-size:17px;font-weight:800;color:#0f766e;letter-spacing:-.01em}
+.co-sub{font-size:10.5px;color:#334155;margin-top:2px}
+.doc-badge{
+  text-align:right
+}
+.doc-badge h2{margin:0;font-size:16px;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:.02em}
+.doc-badge .meta{font-size:10.5px;color:#334155;margin-top:3px}
+
+.a4-boxes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.box{border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px}
+.box h4{margin:0 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#0f766e;border-bottom:1px solid #e2e8f0;padding-bottom:3px}
+.box p{margin:2px 0;font-size:11px;white-space:pre-line}
+
+table.doc-tbl{width:100%;border-collapse:collapse;margin:10px 0;font-size:11px}
+table.doc-tbl th{background:#f0fdfa;color:#0f172a;border:1px solid #94a3b8;padding:6px 6px;text-align:left;font-weight:700;font-size:10px;text-transform:uppercase}
+table.doc-tbl td{border:1px solid #cbd5e1;padding:6px 6px;vertical-align:top}
+table.doc-tbl td.num,table.doc-tbl th.num{text-align:right;white-space:nowrap}
+
+.a4-summary{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:8px}
+.words-box{border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;background:#f8fafc;font-size:10.5px}
+.totals-tbl{width:100%;border-collapse:collapse;font-size:11px}
+.totals-tbl td{padding:4px 8px;border:1px solid #cbd5e1}
+.totals-tbl tr.grand td{background:#0f766e;color:#fff;font-weight:700;font-size:12px}
+
+.a4-terms{margin-top:10px;border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;font-size:10.5px}
+.a4-terms h4{margin:0 0 4px;font-size:10px;text-transform:uppercase;color:#0f766e}
+.a4-signs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:24px;text-align:center;font-size:10.5px}
+.sign-line{border-top:1px solid #475569;padding-top:5px;margin-top:34px;font-weight:600}
+.a4-foot{margin-top:10px;border-top:1px solid #e2e8f0;padding-top:6px;font-size:9.5px;color:#64748b;display:flex;justify-content:space-between}
+
+.toast{
+  position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);
+  background:#0f172a;color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:500;
+  opacity:0;pointer-events:none;transition:.25s;z-index:50
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Print Mode: Clean A4 Output Only */
+@media print{
+  body{background:#fff;margin:0;padding:0}
+  header,.doc-tabs,.editor-col,.toast{display:none!important}
+  .workspace{display:block;padding:0;margin:0;max-width:none}
+  .preview-wrap{background:#fff;padding:0;overflow:visible}
+  .a4{width:100%;min-height:auto;box-shadow:none;padding:8mm 10mm;margin:0}
+  @page{size:A4 portrait;margin:6mm}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">SM</div>
+    <div>
+      <h1>Document &amp; Dispatch Center</h1>
+      <p>Gate Pass · DC · Quotation · PI · GST Tax Invoice</p>
+    </div>
+  </div>
+  <div class="h-acts">
+    <a class="btn" href="/">← Stock Dashboard</a>
+    <button class="btn" id="bSync" type="button">↻ Sync Items &amp; Vendors</button>
+    <button class="btn p" id="bPrint" type="button">🖨 Print / Save PDF</button>
+  </div>
+</header>
+
+<div class="doc-tabs" id="docTabs"></div>
+
+<div class="workspace">
+  <!-- LEFT: FORM EDITOR -->
+  <div class="panel editor-col">
+    <div class="sec-title">
+      <span>Document Details</span>
+      <button class="btn sm" id="bNextNo" type="button">Next #</button>
+    </div>
+    <div class="grid2">
+      <div><label>Document No.</label><input id="fDocNo"></div>
+      <div><label>Date</label><input id="fDate" type="date"></div>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label id="lRef1">PO / Ref No.</label><input id="fRef1" placeholder="PO / Work Order No."></div>
+      <div><label id="lRef2">Valid Until / Return Date</label><input id="fRef2" type="date"></div>
+    </div>
+    <div class="grid2" style="margin-top:8px" id="transportRow">
+      <div><label>Vehicle / Courier / LR No.</label><input id="fVehicle" placeholder="TN-01-XX-0000 / BlueDart"></div>
+      <div><label>Purpose / Movement Type</label>
+        <select id="fPurpose">
+          <option value="Sales / Final Dispatch">Sales / Final Dispatch</option>
+          <option value="Job Work (CNC / Powder Coating)">Job Work (CNC / Powder Coating)</option>
+          <option value="Calibration / Testing">Calibration / Testing</option>
+          <option value="Demo / Exhibition">Demo / Exhibition</option>
+          <option value="Repair / Warranty Replacement">Repair / Warranty Replacement</option>
+          <option value="Scrap / Non-Returnable">Scrap / Non-Returnable</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sec-title"><span>Party / Customer / Vendor Details</span></div>
+    <div>
+      <label>Party Name (Pick from AVL or type new)</label>
+      <input id="fParty" list="vendorList" placeholder="Hospital / Vendor / Customer Name">
+      <datalist id="vendorList"></datalist>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>Party GSTIN (Starts with 33 = TN)</label><input id="fGstin" placeholder="33XXXXX0000X1Z5"></div>
+      <div><label>Contact Phone / Person</label><input id="fContact" placeholder="Name / Mobile"></div>
+    </div>
+    <div style="margin-top:8px">
+      <label>Billing / Shipping Address</label>
+      <textarea id="fAddr" placeholder="Full address with City, State &amp; Pincode"></textarea>
+    </div>
+
+    <div class="sec-title">
+      <span>Line Items (ISO 13485 Serial / Batch Ready)</span>
+      <button class="btn sm p" id="bAddItem" type="button">+ Add Item</button>
+    </div>
+    <datalist id="itemList"></datalist>
+    <div id="itemsWrap"></div>
+
+    <div class="sec-title"><span>Charges, Tax &amp; Terms</span></div>
+    <div class="grid3">
+      <div><label>Tax Mode</label>
+        <select id="fTaxMode">
+          <option value="auto">Auto (GSTIN 33 = CGST+SGST)</option>
+          <option value="intra">Intra-State (CGST + SGST)</option>
+          <option value="inter">Inter-State (IGST)</option>
+          <option value="none">No Tax (Gate Pass / DC)</option>
+        </select>
+      </div>
+      <div><label>Freight / Packing (₹)</label><input id="fFreight" type="number" step="0.01" value="0"></div>
+      <div><label>Round Off</label>
+        <select id="fRound">
+          <option value="yes">Auto Round Off</option>
+          <option value="no">Exact</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:8px">
+      <label>Terms, Warranty &amp; Remarks</label>
+      <textarea id="fTerms"></textarea>
+    </div>
+    <div style="margin-top:8px">
+      <label>Company Bank Details (Shown on Quotation / PI / Invoice)</label>
+      <textarea id="fBank">Bank Name: [Enter Bank Name] | A/C Name: Sastha Medistek Devices Private Limited
+A/C No: [Enter Account No] | IFSC: [Enter IFSC] | Branch: Chennai</textarea>
+    </div>
+  </div>
+
+  <!-- RIGHT: LIVE A4 PRINT PREVIEW -->
+  <div class="preview-wrap">
+    <div class="a4" id="a4"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API="https://script.google.com/macros/s/AKfycbwjVSqDN_8e4lYSiHqc9cYpTtTtUNAQLdChUQ3MVWBqh06527VoJpvZUagDsuw-04mVrA/exec";
+
+const COMPANY={
+  name:"SASTHA MEDISTEK DEVICES PRIVATE LIMITED",
+  addr:"Chennai, Tamil Nadu, India",
+  gstin:"33ABMCS1572P1ZR",
+  state:"Tamil Nadu (33)",
+  web:"www.arramex.in"
+};
+
+const DOC_TYPES=[
+  {id:"RGP", label:"Returnable Gate Pass (RGP)", prefix:"SMD/RGP/26-27/", taxDefault:"none", showPrices:false, showBank:false,
+   ref1:"Work Order / Job Ref", ref2:"Expected Return Date",
+   terms:"1. Materials sent on Returnable Basis for job work / calibration / demo.\n2. Please quote this RGP number on your return Delivery Challan.\n3. Not for Sale — No commercial value for GST transfer."},
+  {id:"NRGP", label:"Non-Returnable Gate Pass (NRGP)", prefix:"SMD/NRGP/26-27/", taxDefault:"none", showPrices:false, showBank:false,
+   ref1:"Approval / Ref No.", ref2:"Dispatch Date",
+   terms:"1. Authorized Non-Returnable material exit from factory premises.\n2. Security verification mandatory at main gate."},
+  {id:"DC", label:"Delivery Challan (DC)", prefix:"SMD/DC/26-27/", taxDefault:"none", showPrices:true, showBank:false,
+   ref1:"PO / Order No.", ref2:"Dispatch Date",
+   terms:"1. Goods dispatched in good working condition after Final QA inspection.\n2. Verify Serial / Batch Numbers upon receipt and return one signed copy.\n3. Any transit damage must be reported within 24 hours."},
+  {id:"QTN", label:"Quotation", prefix:"SMD/QTN/26-27/", taxDefault:"auto", showPrices:true, showBank:true,
+   ref1:"Enquiry Ref", ref2:"Quote Valid Until",
+   terms:"1. Delivery: 2–4 weeks from receipt of firm Purchase Order & advance.\n2. Payment: 50% advance with PO, 50% prior to dispatch.\n3. Warranty: 12 months against manufacturing defects from installation.\n4. Prices are Ex-Works Chennai; GST extra as applicable."},
+  {id:"PI", label:"Proforma Invoice (PI)", prefix:"SMD/PI/26-27/", taxDefault:"auto", showPrices:true, showBank:true,
+   ref1:"Customer PO No.", ref2:"Payment Due Date",
+   terms:"1. Please release payment to the bank account mentioned below quoting this PI No.\n2. Dispatch will be scheduled immediately upon payment confirmation.\n3. Subject to Chennai jurisdiction."},
+  {id:"INV", label:"Tax Invoice (GST)", prefix:"SMD/INV/26-27/", taxDefault:"auto", showPrices:true, showBank:true,
+   ref1:"Buyer PO No.", ref2:"Due Date",
+   terms:"1. Certified that particulars given above are true and correct.\n2. Goods once sold will not be taken back except under warranty terms.\n3. All disputes subject to Chennai jurisdiction only."}
+];
+
+const $=id=>document.getElementById(id);
+let curDoc=DOC_TYPES[0];
+let items=[
+  {desc:"ArrameX M Mobile X-Ray System (15kW HF)", hsn:"90221410", serial:"SMD/15HF/01", qty:1, unit:"Nos", rate:450000, gst:12}
+];
+let syncedItems=[], syncedVendors=[], toastT=null;
+
+function toast(m){
+  const t=$("toast");t.textContent=m;t.classList.add("show");
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2800);
+}
+
+function getSeq(id, bump=false){
+  const k="smd_seq_"+id;
+  let n=parseInt(localStorage.getItem(k)||"1",10);
+  if(bump){n++;localStorage.setItem(k,String(n))}
+  return String(n).padStart(3,"0");
+}
+
+function fmtMoney(n){
+  return "₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+function numToWordsINR(num){
+  num=Math.round(Number(num)||0);
+  if(num===0)return "Zero Rupees Only";
+  const a=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const b=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  const two=n=>n<20?a[n]:b[Math.floor(n/10)]+(n%10?" "+a[n%10]:"");
+  const three=n=>n>=100?a[Math.floor(n/100)]+" Hundred"+(n%100?" "+two(n%100):""):two(n);
+  let out="";
+  const cr=Math.floor(num/10000000);num%=10000000;
+  const lk=Math.floor(num/100000);num%=100000;
+  const th=Math.floor(num/1000);num%=1000;
+  if(cr)out+=three(cr)+" Crore ";
+  if(lk)out+=two(lk)+" Lakh ";
+  if(th)out+=two(th)+" Thousand ";
+  if(num)out+=three(num);
+  return out.trim()+" Rupees Only";
+}
+
+function esc(s){return String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
+
+function renderTabs(){
+  const wrap=$("docTabs");wrap.textContent="";
+  DOC_TYPES.forEach(d=>{
+    const b=document.createElement("button");
+    b.textContent=d.label;b.className=d.id===curDoc.id?"on":"";
+    b.onclick=()=>selectDoc(d);
+    wrap.appendChild(b);
+  });
+}
+
+function selectDoc(d){
+  curDoc=d;
+  $("fDocNo").value=d.prefix+getSeq(d.id,false);
+  $("lRef1").textContent=d.ref1;
+  $("lRef2").textContent=d.ref2;
+  $("fTaxMode").value=d.taxDefault;
+  $("fTerms").value=d.terms;
+  $("transportRow").style.display=(d.id==="RGP"||d.id==="NRGP"||d.id==="DC"||d.id==="INV")?"grid":"none";
+  renderTabs();
+  renderPreview();
+}
+
+function renderItemsEditor(){
+  const w=$("itemsWrap");w.textContent="";
+  items.forEach((it,idx)=>{
+    const c=document.createElement("div");c.className="item-card";
+    c.innerHTML=`
+      <div class="item-top">
+        <b>Item #${idx+1}</b>
+        ${items.length>1?`<button class="btn sm d" data-del="${idx}" type="button">Remove</button>`:""}
+      </div>
+      <div>
+        <label>Item Description (Pick from Master Inventory or type)</label>
+        <input list="itemList" data-k="desc" data-i="${idx}" value="${esc(it.desc)}">
+      </div>
+      <div class="grid3" style="margin-top:6px">
+        <div><label>HSN / SAC</label><input data-k="hsn" data-i="${idx}" value="${esc(it.hsn)}"></div>
+        <div><label>Stock Code / Batch S/N</label><input data-k="serial" data-i="${idx}" value="${esc(it.serial)}" placeholder="SMD/15HF/01"></div>
+        <div><label>UOM</label><input data-k="unit" data-i="${idx}" value="${esc(it.unit)}"></div>
+      </div>
+      <div class="grid3" style="margin-top:6px">
+        <div><label>Qty</label><input type="number" step="0.01" data-k="qty" data-i="${idx}" value="${it.qty}"></div>
+        <div><label>Rate (₹)</label><input type="number" step="0.01" data-k="rate" data-i="${idx}" value="${it.rate}"></div>
+        <div><label>GST %</label>
+          <select data-k="gst" data-i="${idx}">
+            ${[0,5,12,18,28].map(g=>`<option value="${g}" ${Number(it.gst)===g?"selected":""}>${g}%</option>`).join("")}
+          </select>
+        </div>
+      </div>`;
+    w.appendChild(c);
+  });
+
+  w.querySelectorAll("input,select").forEach(el=>{
+    el.oninput=()=>{
+      const i=Number(el.dataset.i),k=el.dataset.k;
+      items[i][k]=(k==="qty"||k==="rate"||k==="gst")?Number(el.value||0):el.value;
+      // Autofill HSN / Stock Code / UOM if picked from synced Master Inventory
+      if(k==="desc"){
+        const hit=syncedItems.find(x=>x.label===el.value);
+        if(hit){
+          items[i].desc=hit.name;
+          if(hit.hsn&&hit.hsn!=="-")items[i].hsn=hit.hsn;
+          if(hit.serial&&hit.serial!=="-")items[i].serial=hit.serial;
+          if(hit.unit)items[i].unit=hit.unit;
+          renderItemsEditor();
+        }
+      }
+      renderPreview();
+    };
+  });
+  w.querySelectorAll("[data-del]").forEach(b=>{
+    b.onclick=()=>{items.splice(Number(b.dataset.del),1);renderItemsEditor();renderPreview()};
+  });
+}
+
+function renderPreview(){
+  const mode=$("fTaxMode").value;
+  const gstin=($("fGstin").value||"").trim().toUpperCase();
+  const useTax=mode!=="none";
+  const isIntra=mode==="intra"||(mode==="auto"&&(!gstin||gstin.startsWith("33")));
+
+  let subTotal=0,cgstTot=0,sgstTot=0,igstTot=0;
+  const rowsHtml=items.map((it,i)=>{
+    const amt=(Number(it.qty)||0)*(Number(it.rate)||0);
+    const ratePct=useTax?(Number(it.gst)||0)/100:0;
+    const tax=amt*ratePct;
+    subTotal+=amt;
+    if(isIntra){cgstTot+=tax/2;sgstTot+=tax/2}else{igstTot+=tax}
+
+    return `<tr>
+      <td style="text-align:center">${i+1}</td>
+      <td><b>${esc(it.desc)}</b>${it.serial?`<br><span style="color:#475569;font-size:10px">Batch / S/N: ${esc(it.serial)}</span>`:""}</td>
+      <td>${esc(it.hsn||"-")}</td>
+      <td class="num">${it.qty} ${esc(it.unit)}</td>
+      ${curDoc.showPrices?`<td class="num">${fmtMoney(it.rate)}</td>`:""}
+      ${useTax?`<td class="num">${it.gst}%</td>`:""}
+      ${curDoc.showPrices?`<td class="num">${fmtMoney(amt)}</td>`:""}
+    </tr>`;
+  }).join("");
+
+  const freight=Number($("fFreight").value)||0;
+  let grand=subTotal+(useTax?cgstTot+sgstTot+igstTot:0)+freight;
+  let roundDiff=0;
+  if($("fRound").value==="yes"&&curDoc.showPrices){
+    const r=Math.round(grand);roundDiff=r-grand;grand=r;
+  }
+
+  const showTransport=(curDoc.id==="RGP"||curDoc.id==="NRGP"||curDoc.id==="DC"||curDoc.id==="INV");
+  const isGate=(curDoc.id==="RGP"||curDoc.id==="NRGP");
+
+  $("a4").innerHTML=`
+    <div>
+      <div class="a4-top">
+        <div>
+          <div class="co-name">${COMPANY.name}</div>
+          <div class="co-sub">${COMPANY.addr}<br><b>GSTIN:</b> ${COMPANY.gstin} &nbsp;|&nbsp; <b>State:</b> ${COMPANY.state} &nbsp;|&nbsp; ${COMPANY.web}</div>
+        </div>
+        <div class="doc-badge">
+          <h2>${curDoc.label}</h2>
+          <div class="meta">
+            <b>No:</b> ${esc($("fDocNo").value)}<br>
+            <b>Date:</b> ${esc($("fDate").value)}
+          </div>
+        </div>
+      </div>
+
+      <div class="a4-boxes">
+        <div class="box">
+          <h4>${isGate?"Issued To / Consignee":"Buyer / Consignee Details"}</h4>
+          <p><b>${esc($("fParty").value||"[Party / Customer Name]")}</b>
+${esc($("fAddr").value||"[Address]")}</p>
+          <p><b>GSTIN:</b> ${esc(gstin||"Unregistered / N/A")} &nbsp;|&nbsp; <b>Contact:</b> ${esc($("fContact").value||"-")}</p>
+        </div>
+        <div class="box">
+          <h4>Reference &amp; Dispatch Details</h4>
+          <p><b>${curDoc.ref1}:</b> ${esc($("fRef1").value||"-")}</p>
+          <p><b>${curDoc.ref2}:</b> ${esc($("fRef2").value||"-")}</p>
+          ${showTransport?`<p><b>Purpose:</b> ${esc($("fPurpose").value)}</p><p><b>Vehicle / LR No:</b> ${esc($("fVehicle").value||"-")}</p>`:""}
+        </div>
+      </div>
+
+      <table class="doc-tbl">
+        <thead>
+          <tr>
+            <th style="width:32px;text-align:center">#</th>
+            <th>Item Description &amp; Traceability (Batch / S/N)</th>
+            <th style="width:74px">HSN/SAC</th>
+            <th class="num" style="width:76px">Qty</th>
+            ${curDoc.showPrices?`<th class="num" style="width:92px">Rate</th>`:""}
+            ${useTax?`<th class="num" style="width:48px">GST</th>`:""}
+            ${curDoc.showPrices?`<th class="num" style="width:102px">Amount</th>`:""}
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      ${curDoc.showPrices?`
+      <div class="a4-summary">
+        <div class="words-box">
+          <b>Amount Chargeable (in words):</b><br>
+          ${numToWordsINR(grand)}
+          ${curDoc.showBank?`<hr style="border:0;border-top:1px solid #cbd5e1;margin:8px 0"><b>Bank Details:</b><br><span style="white-space:pre-line">${esc($("fBank").value)}</span>`:""}
+        </div>
+        <table class="totals-tbl">
+          <tr><td>Taxable Value</td><td class="num">${fmtMoney(subTotal)}</td></tr>
+          ${useTax&&isIntra?`<tr><td>CGST</td><td class="num">${fmtMoney(cgstTot)}</td></tr><tr><td>SGST</td><td class="num">${fmtMoney(sgstTot)}</td></tr>`:""}
+          ${useTax&&!isIntra?`<tr><td>IGST</td><td class="num">${fmtMoney(igstTot)}</td></tr>`:""}
+          ${freight?`<tr><td>Freight / Packing</td><td class="num">${fmtMoney(freight)}</td></tr>`:""}
+          ${roundDiff?`<tr><td>Round Off</td><td class="num">${roundDiff>0?"+":""}${roundDiff.toFixed(2)}</td></tr>`:""}
+          <tr class="grand"><td>Grand Total</td><td class="num">${fmtMoney(grand)}</td></tr>
+        </table>
+      </div>`:""}
+
+      <div class="a4-terms">
+        <h4>Terms, Conditions &amp; ISO 13485 Remarks</h4>
+        <div style="white-space:pre-line">${esc($("fTerms").value)}</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="a4-signs">
+        <div><div class="sign-line">Prepared By (Store / Sales)</div></div>
+        <div><div class="sign-line">${isGate?"Security Gate Out / In Sign":"Receiver's Signature &amp; Seal"}</div></div>
+        <div><div class="sign-line">For Sastha Medistek Devices<br><span style="font-weight:400;font-size:9.5px">Authorized Signatory</span></div></div>
+      </div>
+      <div class="a4-foot">
+        <span>ISO 13485 Controlled Format · ${curDoc.id}</span>
+        <span>Generated via Sastha Medistek Stock Portal</span>
+      </div>
+    </div>
+  `;
+}
+
+// Live Sync from Google Sheets (Master Inventory + AVL)
+async function syncFromSheets(){
+  toast("Syncing Master Inventory & AVL…");
+  try{
+    const [mRes,vRes]=await Promise.all([
+      fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"list",sheet:"Master Inventory"})}).then(r=>r.json()),
+      fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"list",sheet:"Approved Vendor List (AVL)"})}).then(r=>r.json())
+    ]);
+    if(mRes.values&&mRes.values.length>1){
+      const h=mRes.values[0].map(s=>String(s).trim().toLowerCase());
+      const iName=h.indexOf("item name"),iHsn=h.findIndex(x=>x.includes("hsn")),iCode=h.indexOf("stock code"),iUom=h.indexOf("uom");
+      syncedItems=mRes.values.slice(1).filter(r=>r[iName]).map(r=>({
+        name:r[iName],hsn:r[iHsn]||"",serial:r[iCode]||"",unit:r[iUom]||"Nos",
+        label:`${r[iName]}${r[iCode]&&r[iCode]!=="-"?" ["+r[iCode]+"]":""}`
+      }));
+      $("itemList").innerHTML=syncedItems.map(x=>`<option value="${esc(x.label)}">`).join("");
+    }
+    if(vRes.values&&vRes.values.length>1){
+      const h=vRes.values[0].map(s=>String(s).trim().toLowerCase());
+      const iName=h.indexOf("vendor name"),iGstin=h.findIndex(x=>x.includes("gstin")),iCont=h.findIndex(x=>x.includes("contact")),iLoc=h.indexOf("location");
+      syncedVendors=vRes.values.slice(1).filter(r=>r[iName]).map(r=>({
+        name:r[iName],gstin:r[iGstin]||"",contact:r[iCont]||"",addr:r[iLoc]||""
+      }));
+      $("vendorList").innerHTML=syncedVendors.map(v=>`<option value="${esc(v.name)}">`).join("");
+    }
+    toast(`Synced ${syncedItems.length} items & ${syncedVendors.length} vendors`);
+  }catch(e){toast("Sync skipped (offline or API unavailable)")}
+}
+
+$("fParty").oninput=()=>{
+  const v=syncedVendors.find(x=>x.name===$("fParty").value);
+  if(v){
+    if(v.gstin&&v.gstin!=="-")$("fGstin").value=v.gstin;
+    if(v.contact&&v.contact!=="-")$("fContact").value=v.contact;
+    if(v.addr&&v.addr!=="-")$("fAddr").value=v.addr;
+  }
+  renderPreview();
+};
+
+["fDocNo","fDate","fRef1","fRef2","fVehicle","fPurpose","fGstin","fContact","fAddr","fTaxMode","fFreight","fRound","fTerms","fBank"].forEach(id=>{
+  $(id).oninput=renderPreview;
+});
+
+$("bAddItem").onclick=()=>{items.push({desc:"",hsn:"",serial:"",qty:1,unit:"Nos",rate:0,gst:18});renderItemsEditor();renderPreview()};
+$("bNextNo").onclick=()=>{$("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,true);renderPreview();toast("Incremented document number")};
+$("bPrint").onclick=()=>window.print();
+$("bSync").onclick=syncFromSheets;
+
+$("fDate").value=new Date().toISOString().slice(0,10);
+renderItemsEditor();
+selectDoc(DOC_TYPES[0]);
+syncFromSheets();
+</script>
+</body>
+</html>
