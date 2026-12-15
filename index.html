@@ -9,13 +9,15 @@
 <link rel="manifest" href="/manifest.json">
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--tx:#1b2330;--mu:#667085;--ln:#e2e5ea;--ac:#0b6e6e;--ac2:#e6f3f3;--wr:#b42318;--ok:#067647;--wn:#b54708}
-@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212a;--tx:#e8ecf2;--mu:#98a2b3;--ln:#2d3541;--ac:#4fc3c3;--ac2:#17343a;--wr:#f97066;--ok:#47cd89;--wn:#fdb022}}
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b2330;--mu:#667085;--ln:#e2e5ea;--ac:#0b6e6e;--ac2:#e6f3f3;--wr:#b42318;--wn:#b54708;--wnbg:#fffaeb;--wnln:#fec84b}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212a;--tx:#e8ecf2;--mu:#98a2b3;--ln:#2d3541;--ac:#4fc3c3;--ac2:#17343a;--wr:#f97066;--wn:#fdb022;--wnbg:#33250a;--wnln:#7a4d09}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:74px}
-header{padding:14px 16px 8px;background:var(--card);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:10}
-h1{margin:0;font-size:18px}
+header{padding:12px 16px;background:var(--card);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{margin:0;font-size:17px}
 header p{margin:2px 0 0;color:var(--mu);font-size:12px}
+#bIqc{padding:8px 12px;border-radius:999px;border:1px solid var(--wnln);background:var(--wnbg);color:var(--wn);font:600 12px/1 inherit;cursor:pointer;white-space:nowrap}
+#bIqc.on{background:var(--wn);color:#fff;border-color:var(--wn)}
 main{padding:12px 14px 20px}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .k{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:10px;text-align:center}
@@ -52,8 +54,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </head>
 <body>
 <header>
-  <h1>Sastha Medistek – Stock & ISO 13485</h1>
-  <p>Mobile PWA · Live Google Sheets Sync</p>
+  <div>
+    <h1>Sastha Medistek – Stock</h1>
+    <p>ISO 13485 · Live Google Sheets</p>
+  </div>
+  <button id="bIqc" type="button">IQC Pending (0)</button>
 </header>
 
 <main>
@@ -107,7 +112,7 @@ const DROPDOWNS={
   "AVL Status":["Pending Review","Approved","Conditional","Suspended"]
 };
 
-const S={};let cur=0,edit=null,pass="",qr=null;
+const S={};let cur=0,edit=null,pass="",qr=null,iqcOnly=false;
 try{pass=sessionStorage.getItem("pc")||""}catch(e){}
 const $=id=>document.getElementById(id);
 const say=(t,e)=>{$("msg").textContent=t;$("msg").className="st"+(e?" err":"")};
@@ -117,12 +122,28 @@ async function api(body){
   const j=await r.json();if(j.error)throw new Error(j.error);return j;
 }
 
+function updateIqcBadge(){
+  const d=S[0];
+  let cnt=0;
+  if(d){
+    const idx=d.head.findIndex(h=>/^iqc status$/i.test(h.trim()));
+    if(idx>-1)cnt=d.rows.filter(o=>/^pending iqc$/i.test((o.c[idx]||"").trim())).length;
+  }
+  const b=$("bIqc");
+  b.textContent="IQC Pending ("+cnt+")";
+  b.className=iqcOnly&&cur===0?"on":"";
+}
+
 function tabs(){
   const n=$("tabs");n.textContent="";
   TABS.forEach((t,i)=>{
     const b=document.createElement("button");
     b.textContent=t.short;b.className=i===cur?"on":"";
-    b.onclick=()=>{cur=i;$("q").value="";$("bNew").style.display=t.ro?"none":"";tabs();S[i]?show():load(i)};
+    b.onclick=()=>{
+      cur=i;if(i!==0)iqcOnly=false;
+      $("q").value="";$("bNew").style.display=t.ro?"none":"";
+      tabs();updateIqcBadge();S[i]?show():load(i);
+    };
     n.appendChild(b);
   });
 }
@@ -130,9 +151,11 @@ function tabs(){
 async function load(i){
   const t=TABS[i];say("Loading “"+t.n+"”…");
   try{
-    const v=(await api({action:"list",sheet:t.n})).values;
+    const res=await api({action:"list",sheet:t.n});
+    const v=res.values||[],hRow=res.headerRow||t.h;
     let head=(v[0]||[]).map(String);while(head.length&&!head[head.length-1])head.pop();
-    S[i]={head,rows:v.slice(1).map((c,k)=>({r:t.h+1+k,c:head.map((_,j)=>c[j]==null?"":String(c[j]))})).filter(o=>o.c.some(x=>x)&&!/^total$/i.test(o.c[0]))};
+    S[i]={head,rows:v.slice(1).map((c,k)=>({r:hRow+1+k,c:head.map((_,j)=>c[j]==null?"":String(c[j]))})).filter(o=>o.c.some(x=>x)&&!/^total$/i.test(o.c[0]))};
+    if(i===0)updateIqcBadge();
     if(i===cur)show();
   }catch(e){say("Could not load “"+t.n+"”: "+e.message,true)}
 }
@@ -140,7 +163,13 @@ async function load(i){
 function show(){
   const d=S[cur],t=TABS[cur];if(!d)return;
   const q=$("q").value.trim().toLowerCase();
-  const f=q?d.rows.filter(o=>o.c.join("\u0001").toLowerCase().includes(q)):d.rows;
+  let f=d.rows;
+  if(cur===0&&iqcOnly){
+    const idx=d.head.findIndex(h=>/^iqc status$/i.test(h.trim()));
+    if(idx>-1)f=f.filter(o=>/^pending iqc$/i.test((o.c[idx]||"").trim()));
+  }
+  if(q)f=f.filter(o=>o.c.join("\u0001").toLowerCase().includes(q));
+
   $("kpis").textContent="";
   [["Total",d.rows.length],["Showing",f.length],["Cols",d.head.length]].forEach(([a,b])=>{
     const k=document.createElement("div");k.className="k";k.innerHTML="<b></b><span></span>";
@@ -164,7 +193,7 @@ function show(){
   f.slice(0,100).forEach(o=>{
     const c=document.createElement("div");c.className="card";
     const h=document.createElement("div");h.className="card-h";
-    const title=document.createElement("b");title.textContent=(o.c[0]||"")+(o.c[2]?" · "+o.c[2]:o.c[1]?" · "+o.c[1]:"");
+    const title=document.createElement("b");title.textContent=(o.c[0]||"")+(o.c[3]?" · "+o.c[3]:o.c[1]?" · "+o.c[1]:"");
     h.appendChild(title);
     if(!t.ro){const b=document.createElement("button");b.className="b";b.textContent="Edit";b.onclick=()=>openDlg(o);h.appendChild(b)}
     c.appendChild(h);
@@ -177,7 +206,8 @@ function show(){
     c.appendChild(g);cards.appendChild(c);
   });
 
-  say(f.length+" record(s) · "+t.n);
+  say(f.length+" record(s) · "+t.n+(cur===0&&iqcOnly?" (IQC Pending only)":""));
+  updateIqcBadge();
 }
 
 function openDlg(o){
@@ -217,6 +247,16 @@ async function save(){
   }
   $("dSave").disabled=false;
 }
+
+// One-tap IQC Pending Filter
+$("bIqc").onclick=()=>{
+  if(cur!==0){
+    cur=0;iqcOnly=true;$("q").value="";$("bNew").style.display="";
+    tabs();S[0]?show():load(0);
+  }else{
+    iqcOnly=!iqcOnly;show();
+  }
+};
 
 // Barcode Scanner
 $("bScan").onclick=()=>{
