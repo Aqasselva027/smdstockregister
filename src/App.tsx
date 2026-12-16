@@ -18,6 +18,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Columns3,
+  FileText,
 } from 'lucide-react';
 import {
   SHEET_TABS,
@@ -35,6 +36,7 @@ import { DataGrid, SortState } from './components/DataGrid';
 import { RecordDrawer } from './components/RecordDrawer';
 import { ScannerModal } from './components/ScannerModal';
 import { PasscodeModal } from './components/PasscodeModal';
+import { ServiceDocumentView } from './components/ServiceDocumentView';
 
 const TAB_ICONS: Record<SheetKey, typeof PackageCheck> = {
   'Inward Register': PackageCheck,
@@ -67,6 +69,7 @@ function readStoredPasscode(): string {
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
+  const [activeView, setActiveView] = useState<'register' | 'document'>('register');
   const [activeTabIndex, setActiveTabIndex] = useState(0);
   const [sheetCache, setSheetCache] = useState<Partial<Record<SheetKey, SheetData>>>({});
   const [loadingSheet, setLoadingSheet] = useState<SheetKey | null>(null);
@@ -148,7 +151,8 @@ export default function App() {
   }, [activeTab.id, activeTabIndex, sheetCache, loadTab]);
 
   const handleSelectTab = (index: number) => {
-    if (index === activeTabIndex) return;
+    setActiveView('register');
+    if (index === activeTabIndex && activeView === 'register') return;
     setActiveTabIndex(index);
     setSearchQuery('');
     setPrimaryFilter('');
@@ -372,9 +376,9 @@ export default function App() {
   const hasActiveFilters = Boolean(searchQuery.trim() || primaryFilter || secondaryFilter);
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1117] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1117] text-slate-900 dark:text-slate-100 print:block print:bg-white">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111820] z-20">
+      <aside className="print:hidden hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111820] z-20">
         <div className="h-14 px-5 flex items-center border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-[#0B6E6E] dark:bg-teal-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
@@ -392,7 +396,7 @@ export default function App() {
           </p>
           {SHEET_TABS.map((tab, idx) => {
             const Icon = TAB_ICONS[tab.id];
-            const isActive = idx === activeTabIndex;
+            const isActive = activeView === 'register' && idx === activeTabIndex;
             const cachedCount = sheetCache[tab.id]?.rows.length;
 
             return (
@@ -418,6 +422,24 @@ export default function App() {
               </button>
             );
           })}
+
+          <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
+            <p className="px-2.5 pb-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Documents &amp; Forms
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveView('document')}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                activeView === 'document'
+                  ? 'bg-[#0B6E6E]/10 dark:bg-teal-500/15 text-[#0B6E6E] dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span className="truncate">Service &amp; Install Doc</span>
+            </button>
+          </div>
         </nav>
 
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5 shrink-0">
@@ -461,19 +483,21 @@ export default function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 md:pl-64 pb-20 md:pb-8">
+      <div className="flex-1 flex flex-col min-w-0 md:pl-64 pb-20 md:pb-8 print:pl-0 print:pb-0">
         {/* Top Bar (Desktop + Mobile) */}
-        <header className="sticky top-0 z-20 h-[52px] md:h-14 px-4 md:px-6 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111820]/95 backdrop-blur-sm">
+        <header className="print:hidden sticky top-0 z-20 h-[52px] md:h-14 px-4 md:px-6 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111820]/95 backdrop-blur-sm">
           {/* Left: Breadcrumb / Mobile Title */}
           <div className="flex items-center gap-2 min-w-0">
             <span className="hidden md:inline text-sm text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              Registers
+              {activeView === 'document' ? 'Documents' : 'Registers'}
             </span>
             <span className="hidden md:inline text-slate-300 dark:text-slate-700" aria-hidden="true">
               /
             </span>
             <h1 className="font-display text-sm md:text-[15px] font-semibold text-slate-900 dark:text-white truncate">
-              {activeTab.id}
+              {activeView === 'document'
+                ? 'Service & Installation Register'
+                : activeTab.id}
             </h1>
           </div>
 
@@ -488,31 +512,39 @@ export default function App() {
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#18222D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <ScanLine className="w-3.5 h-3.5" />
-              Scan Code
-            </button>
+            {activeView === 'register' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#18222D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ScanLine className="w-3.5 h-3.5" />
+                  Scan Code
+                </button>
 
-            {!activeTab.readOnly && (
-              <button
-                type="button"
-                onClick={handleOpenCreate}
-                disabled={!activeData}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 text-xs font-medium rounded-lg bg-[#0B6E6E] hover:bg-[#095959] dark:bg-teal-600 dark:hover:bg-teal-500 text-white disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Record</span>
-              </button>
+                {!activeTab.readOnly && (
+                  <button
+                    type="button"
+                    onClick={handleOpenCreate}
+                    disabled={!activeData}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 text-xs font-medium rounded-lg bg-[#0B6E6E] hover:bg-[#095959] dark:bg-teal-600 dark:hover:bg-teal-500 text-white disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Record</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         </header>
 
         {/* Main Workspace Viewport */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-5 space-y-5">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-5 space-y-5 print:p-0 print:max-w-none">
+          {activeView === 'document' ? (
+            <ServiceDocumentView masterInventory={sheetCache['Master Inventory']} />
+          ) : (
+            <>
           {/* Section Subtitle & Last Synced Info */}
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -780,18 +812,20 @@ export default function App() {
             }}
             onCreateNew={handleOpenCreate}
           />
+            </>
+          )}
         </main>
       </div>
 
       {/* Mobile Fixed Bottom Navigation Bar (<= 15% aggregate sticky height with top bar) */}
       <nav
         aria-label="Mobile register navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111820]/95 backdrop-blur-md pb-safe"
+        className="print:hidden md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111820]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-5 h-[56px]">
+        <div className="grid grid-cols-6 h-[56px]">
           {SHEET_TABS.map((tab, idx) => {
             const Icon = TAB_ICONS[tab.id];
-            const isActive = idx === activeTabIndex;
+            const isActive = activeView === 'register' && idx === activeTabIndex;
             return (
               <button
                 key={tab.id}
@@ -808,6 +842,18 @@ export default function App() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setActiveView('document')}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+              activeView === 'document'
+                ? 'text-[#0B6E6E] dark:text-teal-400'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <FileText className="w-[18px] h-[18px]" />
+            <span className="truncate max-w-full px-1">Doc</span>
+          </button>
         </div>
       </nav>
 

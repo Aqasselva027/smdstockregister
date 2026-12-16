@@ -46,7 +46,7 @@ export const SHEET_TABS: SheetTabConfig[] = [
       'Item Description',
       'Bill purpose',
       'Quantity',
-      'Total Amount',
+      'Unit',
       'GRN No.',
       'IQC Status',
     ],
@@ -523,12 +523,11 @@ export function computeSheetKpis(
   const rows = data.rows;
 
   if (tab.id === 'Inward Register') {
-    const amountIdx = colIndex('Total Amount');
+    const grnIdx = colIndex('GRN No.');
     const purposeIdx = colIndex('Bill purpose');
-    const totalValue = filteredRows.reduce(
-      (sum, r) => sum + parseCurrencyNumber(amountIdx >= 0 ? r.cells[amountIdx] : ''),
-      0
-    );
+    const grnCount = filteredRows.filter(
+      (r) => grnIdx >= 0 && r.cells[grnIdx]?.trim() && r.cells[grnIdx]?.trim() !== '-'
+    ).length;
     const stockCount = rows.filter(
       (r) => purposeIdx >= 0 && r.cells[purposeIdx] === 'Stock'
     ).length;
@@ -544,14 +543,15 @@ export function computeSheetKpis(
         subtext: `${filteredRows.length} shown`,
       },
       {
-        label: 'Filtered Invoice Value',
-        value: formatINR(totalValue),
-        subtext: 'Sum of Total Amount',
-      },
-      {
         label: 'Stock Purchases',
         value: String(stockCount),
         subtext: 'Bill purpose: Stock',
+      },
+      {
+        label: 'GRN Recorded',
+        value: String(grnCount),
+        subtext: 'With GRN reference',
+        tone: grnCount > 0 ? 'positive' : 'neutral',
       },
       {
         label: 'Active Vendors',
