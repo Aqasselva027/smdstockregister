@@ -3,7 +3,7 @@
   "short_name": "SMD Stock",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f6f8",
+  "background_color": "#f8fafc",
   "theme_color": "#0b6e6e",
   "orientation": "portrait-primary",
   "icons": [
