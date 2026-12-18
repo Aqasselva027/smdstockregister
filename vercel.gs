@@ -720,6 +720,8 @@ function collectDriveBillFiles_(folder, depth, visited, list) {
     const f = files.next();
     const mime = String(f.getMimeType() || '').toLowerCase();
     const name = String(f.getName() || '');
+    // Skip app-exported PDFs so they are never mistakenly linked as vendor inward bills
+    if (/^export_/i.test(name)) continue;
     if (/pdf|^image\//.test(mime) || /\.(pdf|png|jpe?g|webp)$/i.test(name)) {
       list.push({
         id: f.getId(),
@@ -912,6 +914,84 @@ function saveBillToDrive(ss, q) {
   };
 }
 
+function saveExportPdfToDrive_(ss, q) {
+  const MAX_BYTES = 15 * 1024 * 1024;
+  const folder = getBillFolder_();
+
+  const rawType = String(q.docType || 'DOC').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase().slice(0, 24) || 'DOC';
+  const rawRef = String(q.refNo || 'RECORD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/\.{2,}/g, '-').replace(/^[-_.]+|[-_.]+$/g, '').slice(0, 48) || 'RECORD';
+  const ymd = formatIsoDate(new Date());
+
+  let baseName = String(q.fileName || ('EXPORT_' + rawType + '_' + rawRef + '_' + ymd + '.pdf'))
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/\.{2,}/g, '_')
+    .replace(/^[_.-]+/, '');
+  if (!/^EXPORT_/i.test(baseName)) baseName = 'EXPORT_' + baseName;
+  if (!/\.pdf$/i.test(baseName)) baseName = baseName.replace(/\.[a-zA-Z0-9]+$/, '') + '.pdf';
+  baseName = baseName.slice(0, 120);
+
+  let pdfBlob = null;
+  if (q.base64) {
+    const mime = String(q.mimeType || 'application/pdf').toLowerCase();
+    if (mime !== 'application/pdf') throw 'Only application/pdf uploads are permitted.';
+    const b64 = String(q.base64);
+    if (b64.length > Math.ceil(MAX_BYTES * 4 / 3) + 1024) throw 'Exported PDF exceeds 15 MB limit.';
+    const bytes = Utilities.base64Decode(b64);
+    if (!bytes || bytes.length === 0) throw 'Empty PDF payload.';
+    if (bytes.length > MAX_BYTES) throw 'Exported PDF exceeds 15 MB limit.';
+    pdfBlob = Utilities.newBlob(bytes, 'application/pdf', baseName);
+  } else if (q.htmlContent) {
+    const htmlStr = String(q.htmlContent);
+    if (htmlStr.length > 5 * 1024 * 1024) throw 'HTML payload too large.';
+    pdfBlob = Utilities.newBlob(htmlStr, 'text/html', baseName.replace(/\.pdf$/i, '.html'))
+      .getAs('application/pdf')
+      .setName(baseName);
+  } else {
+    throw 'Missing PDF data.';
+  }
+
+  const file = folder.createFile(pdfBlob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {}
+
+  const fileId = file.getId();
+  return {
+    ok: true,
+    url: 'https://drive.google.com/file/d/' + fileId + '/view',
+    fileId: fileId,
+    fileName: file.getName(),
+    folderId: folder.getId(),
+    folderName: folder.getName()
+  };
+}
+
+function csvCell_(v) {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\t\r@]/.test(s) || (/^-/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim()))) {
+    s = "'" + s;
+  }
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function exportSheetCsv_(ss, sheetName) {
+  const tbl = getSheetTable(ss, sheetName);
+  const lines = [tbl.headers.map(csvCell_).join(',')];
+  tbl.rows.forEach(function (r) {
+    if (isBlankRow(r)) return;
+    lines.push(r.slice(0, tbl.headers.length).map(csvCell_).join(','));
+  });
+  const slug = String(sheetName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return {
+    ok: true,
+    sheet: sheetName,
+    fileName: 'sastha-medistek-' + slug + '-' + formatIsoDate(new Date()) + '.csv',
+    mimeType: 'text/csv;charset=utf-8',
+    rowCount: lines.length - 1,
+    csv: lines.join('\r\n')
+  };
+}
+
 function doGet(e) {
   try {
     const p = (e && e.parameter) ? e.parameter : {};
@@ -969,6 +1049,14 @@ function doPost(e) {
     if (q.action === 'uploadBill') {
       if (q.passcode !== PASSCODE) throw 'Wrong passcode';
       return out(saveBillToDrive(ss, q));
+    }
+    if (q.action === 'uploadExportPdf') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(saveExportPdfToDrive_(ss, q));
+    }
+    if (q.action === 'exportCsv') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(exportSheetCsv_(ss, q.sheet));
     }
 
     const cfg = SHEET_CONFIG[q.sheet];
