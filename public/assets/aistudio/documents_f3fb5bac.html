@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f4c5c">
+<title>Sastha Medistek – ArrameX Documents &amp; Products Studio</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/documents.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img id="hdrCoLogo" class="hdr-logo" src="assets/images/smd-logo.svg" alt="Sastha Medistek Logo">
+    <img id="hdrBrandLogo" class="hdr-brand-logo" src="assets/images/arramex-logo.svg" alt="ArrameX Logo">
+  </div>
+
+  <div class="mode-switch">
+    <button id="mDocs" class="on" type="button">📄 Document Studio</button>
+    <button id="mProds" type="button">🏥 Products Catalog</button>
+  </div>
+
+  <div class="h-acts">
+    <a class="btn" href="/">← Stock Dashboard</a>
+    <button class="btn" id="bLog" type="button">📋 Saved Log</button>
+    <button class="btn ok" id="bSaveSheet" type="button">☁ Save to Sheet</button>
+    <button class="btn p" id="bPrint" type="button">🖨 Print / PDF</button>
+  </div>
+</header>
+
+<!-- ===================== VIEW 1: DOCUMENT STUDIO ===================== -->
+<section id="viewDocs">
+  <div class="doc-tabs" id="docTabs"></div>
+
+  <div class="workspace">
+    <!-- LEFT: FORM EDITOR -->
+    <div class="panel editor-col">
+      <div class="sec-title">
+        <span>Document Details</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" id="bSync" type="button">↻ Sync</button>
+          <button class="btn sm" id="bNextNo" type="button">Next #</button>
+        </div>
+      </div>
+      <div class="grid2">
+        <div><label>Document No.</label><input id="fDocNo"></div>
+        <div><label>Date</label><input id="fDate" type="date"></div>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <div><label id="lRef1">Ref / PO No.</label><input id="fRef1" placeholder="Ref / PO / QUO No."></div>
+        <div><label>Cust / Vendor ID</label><input id="fCustId" placeholder="e.g. TVL147"></div>
+        <div><label id="lRef2">Valid Until / Return Date</label><input id="fRef2" type="date"></div>
+      </div>
+      <div class="grid2" style="margin-top:8px" id="transportRow">
+        <div><label>Vehicle / Courier / LR No.</label><input id="fVehicle" placeholder="TN-01-XX-0000 / Courier"></div>
+        <div><label>Purpose / Movement</label>
+          <select id="fPurpose">
+            <option value="Sales / Equipment Supply">Sales / Equipment Supply</option>
+            <option value="Raw Material / Component Purchase">Raw Material / Component Purchase</option>
+            <option value="Job Work (CNC / Powder Coating)">Job Work (CNC / Powder Coating)</option>
+            <option value="Calibration / AERB QA Testing">Calibration / AERB QA Testing</option>
+            <option value="Demo / Exhibition">Demo / Exhibition</option>
+            <option value="Repair / Warranty Replacement">Repair / Warranty Replacement</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sec-title"><span id="partySecTitle">Customer / Hospital / Vendor Details</span></div>
+      <div>
+        <label>Party Name (Pick from AVL or type Hospital / Customer Name)</label>
+        <input id="fParty" list="vendorList" placeholder="Hospital / Medical Center / Vendor Name">
+        <datalist id="vendorList"></datalist>
+      </div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label>Party GSTIN (33 = Tamil Nadu)</label><input id="fGstin" placeholder="33XXXXX0000X1Z5"></div>
+        <div><label>Contact Person / Mobile</label><input id="fContact" placeholder="Name / +91 ..."></div>
+      </div>
+      <div style="margin-top:8px">
+        <label>Billing / Shipping Address</label>
+        <textarea id="fAddr" placeholder="Full address with City, State &amp; Pincode"></textarea>
+      </div>
+
+      <div class="sec-title">
+        <span>Equipment / Line Items</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" id="bPickProd" type="button">🏥 Pick Product</button>
+          <button class="btn sm p" id="bAddItem" type="button">+ Add Line</button>
+        </div>
+      </div>
+      <datalist id="itemList"></datalist>
+      <div id="itemsWrap"></div>
+
+      <div class="sec-title"><span>Tax, Discount &amp; ISO Status</span></div>
+      <div class="grid3">
+        <div><label>Tax Mode</label>
+          <select id="fTaxMode">
+            <option value="auto">Auto (GSTIN 33 = CGST+SGST)</option>
+            <option value="intra">Intra-State (CGST + SGST)</option>
+            <option value="inter">Inter-State (IGST)</option>
+            <option value="none">No Tax (Gate Pass / DC)</option>
+          </select>
+        </div>
+        <div><label>Special Discount (₹)</label><input id="fDiscount" type="number" step="0.01" value="0"></div>
+        <div><label>Freight / Packing (₹)</label><input id="fFreight" type="number" step="0.01" value="0"></div>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <div><label>Document Status</label>
+          <select id="fStatus">
+            <option value="Open / Active">Open / Active</option>
+            <option value="Pending Return (RGP)">Pending Return (RGP)</option>
+            <option value="Returned / Closed">Returned / Closed</option>
+            <option value="Converted to Invoice">Converted to Invoice</option>
+            <option value="Paid / Settled">Paid / Settled</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div><label>Show Product Photo on A4</label>
+          <select id="fShowImg">
+            <option value="yes">Yes (Recommended for Quotes)</option>
+            <option value="no">No (Text Only)</option>
+          </select>
+        </div>
+        <div><label>Warranty / Bonus Note</label><input id="fBonus" placeholder="e.g. 1 Year Warranty"></div>
+      </div>
+      <div style="margin-top:8px">
+        <label>Terms &amp; Conditions</label>
+        <textarea id="fTerms" style="min-height:84px"></textarea>
+      </div>
+    </div>
+
+    <!-- RIGHT: LIVE A4 PRINT PREVIEW -->
+    <div class="preview-wrap">
+      <div class="a4" id="a4"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== VIEW 2: PRODUCTS CATALOG ===================== -->
+<section id="viewProds" class="catalog-wrap hidden">
+  <div class="cat-hero">
+    <div class="cat-hero-left">
+      <img id="catBrandLogo" class="cat-hero-logo" src="assets/images/arramex-logo.svg" alt="ArrameX Logo">
+      <div>
+        <h2>ArrameX HF Digital X-Ray Products Catalog</h2>
+        <p>Mobile X-Ray · Fixed X-Ray (15kW / 32kW) · Wireless DR Flat Panels — Editable via products.json &amp; Google Sheets</p>
+      </div>
+    </div>
+    <button class="btn p" id="bNewProd" type="button" style="background:#fff;color:#0f4c5c;border-color:#fff">+ Add New Product</button>
+  </div>
+
+  <div class="cat-bar">
+    <div class="cat-pills" id="catPills"></div>
+    <input id="pSearch" class="cat-search" type="search" placeholder="Search model, kV, mA, specs…">
+  </div>
+
+  <div class="prod-grid" id="prodGrid"></div>
+</section>
+
+<!-- ADD NEW PRODUCT MODAL -->
+<dialog id="prodDlg">
+  <div class="dlg-h">
+    <h3>Add New Product to Catalog</h3>
+    <button class="btn sm" id="pClose" type="button">✕</button>
+  </div>
+  <div class="dlg-b">
+    <div class="grid2">
+      <div><label>Product ID</label><input id="npId" placeholder="PRD-011"></div>
+      <div><label>Category</label>
+        <select id="npCat">
+          <option value="Mobile X-Ray">Mobile X-Ray</option>
+          <option value="Fixed X-Ray">Fixed X-Ray</option>
+          <option value="DR / Flat Panel">DR / Flat Panel</option>
+          <option value="Accessories">Accessories</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label>Product Name *</label><input id="npName" placeholder="e.g. ArrameX F 50"></div>
+      <div><label>Product Image Path / URL</label><input id="npImg" value="assets/images/product-fixed.svg" placeholder="assets/images/my-product.jpg"></div>
+    </div>
+    <div class="grid3" style="margin-top:10px">
+      <div><label>Power / Output</label><input id="npPow" placeholder="50 kW HF Generator"></div>
+      <div><label>kV Range</label><input id="npKv" placeholder="40kV - 125kV"></div>
+      <div><label>mA Range</label><input id="npMa" placeholder="500mA maximum"></div>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label>Focal Spot</label><input id="npFocal" placeholder="1 mm / 2 mm Dual Focus"></div>
+      <div><label>Collimator &amp; UI</label><input id="npUi" placeholder="Manual LED Collimator; Touchscreen APR"></div>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label>Power Supply / Highlights</label><input id="npFeat" placeholder="415V 3-phase; Leakage < 0.5 mGy/hr"></div>
+      <div><label>Applications</label><input id="npApp" placeholder="Hospitals, Diagnostic Centers"></div>
+    </div>
+    <div class="grid3" style="margin-top:10px">
+      <div><label>HSN / SAC</label><input id="npHsn" value="90221410"></div>
+      <div><label>Default GST %</label>
+        <select id="npGst"><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="0">0%</option></select>
+      </div>
+      <div><label>Base Price (₹)</label><input id="npPrice" type="number" step="100" value="0"></div>
+    </div>
+    <div style="margin-top:10px">
+      <label>Full Quote / Invoice Specifications (Multi-line bullets)</label>
+      <textarea id="npSpecs" style="min-height:90px" placeholder="• Specification 1&#10;• Specification 2"></textarea>
+    </div>
+  </div>
+  <div class="dlg-f">
+    <button class="btn" id="pCan" type="button">Cancel</button>
+    <button class="btn ok" id="pSave" type="button">☁ Save Product to Sheet</button>
+  </div>
+</dialog>
+
+<!-- SAVED DOCUMENT LOG MODAL -->
+<dialog id="logDlg">
+  <div class="dlg-h">
+    <h3>Saved Document Log (Google Sheets)</h3>
+    <button class="btn sm" id="logClose" type="button">✕ Close</button>
+  </div>
+  <div class="dlg-b" id="logBody">Loading…</div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let CFG=null, DOC_TYPES=[], curDoc=null, pass="", curCat="All", toastT=null;
+try{pass=sessionStorage.getItem("pc")||""}catch(e){}
+
+let products=[], syncedItems=[], syncedVendors=[], items=[];
+let lastCalc={totalQty:0,subTotal:0,discount:0,taxable:0,totalGst:0,grand:0};
+
+function toast(m,isErr=false){
+  const t=$("toast");t.textContent=m;t.className="toast show"+(isErr?" err":"");
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),3200);
+}
+function esc(s){return String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
+function fmtMoney(n){return "₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function getSeq(id,bump=false){
+  const k="smd_seq_"+id;
+  let n=parseInt(localStorage.getItem(k)||"1",10);
+  if(bump){n++;localStorage.setItem(k,String(n))}
+  return String(n).padStart(3,"0");
+}
+function fallbackImg(cat){
+  if(/mobile/i.test(cat||""))return "assets/images/product-mobile.svg";
+  if(/dr|flat/i.test(cat||""))return "assets/images/product-fpd.svg";
+  return "assets/images/product-fixed.svg";
+}
+function numToWordsINR(num){
+  num=Math.round(Number(num)||0);
+  if(num===0)return "Zero Rupees Only";
+  const a=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const b=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  const two=n=>n<20?a[n]:b[Math.floor(n/10)]+(n%10?" "+a[n%10]:"");
+  const three=n=>n>=100?a[Math.floor(n/100)]+" Hundred"+(n%100?" "+two(n%100):""):two(n);
+  let out="";
+  const cr=Math.floor(num/10000000);num%=10000000;
+  const lk=Math.floor(num/100000);num%=100000;
+  const th=Math.floor(num/1000);num%=1000;
+  if(cr)out+=three(cr)+" Crore ";
+  if(lk)out+=two(lk)+" Lakh ";
+  if(th)out+=two(th)+" Thousand ";
+  if(num)out+=three(num);
+  return out.trim()+" Rupees Only";
+}
+async function api(body){
+  const r=await fetch(CFG.apiUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+  const j=await r.json();if(j.error)throw new Error(j.error);return j;
+}
+
+/* ================= VIEW SWITCHING ================= */
+function switchMode(mode){
+  const isDocs=(mode==="docs");
+  $("viewDocs").classList.toggle("hidden",!isDocs);
+  $("viewProds").classList.toggle("hidden",isDocs);
+  $("mDocs").classList.toggle("on",isDocs);
+  $("mProds").classList.toggle("on",!isDocs);
+  $("bSaveSheet").classList.toggle("hidden",!isDocs);
+  $("bPrint").classList.toggle("hidden",!isDocs);
+  if(!isDocs)renderProducts();
+}
+$("mDocs").onclick=()=>switchMode("docs");
+$("mProds").onclick=()=>switchMode("prods");
+$("bPickProd").onclick=()=>switchMode("prods");
+
+/* ================= DOCUMENT STUDIO ================= */
+function renderTabs(){
+  const w=$("docTabs");w.textContent="";
+  DOC_TYPES.forEach(d=>{
+    const b=document.createElement("button");
+    b.textContent=d.label;b.className=d.id===curDoc.id?"on":"";
+    b.onclick=()=>selectDoc(d);
+    w.appendChild(b);
+  });
+}
+
+function selectDoc(d){
+  curDoc=d;
+  $("fDocNo").value=d.prefix+getSeq(d.id,false);
+  $("partySecTitle").textContent=d.partyTitle;
+  $("lRef1").textContent=d.ref1;
+  $("lRef2").textContent=d.ref2;
+  $("fTaxMode").value=d.taxDefault;
+  $("fStatus").value=d.statusDefault;
+  $("fTerms").value=d.terms;
+  $("transportRow").style.display=(d.id==="RGP"||d.id==="NRGP"||d.id==="DC"||d.id==="INV")?"grid":"none";
+  renderTabs();
+  renderPreview();
+}
+
+function renderItemsEditor(){
+  const w=$("itemsWrap");w.textContent="";
+  items.forEach((it,idx)=>{
+    const c=document.createElement("div");c.className="item-card";
+    c.innerHTML=`
+      <div class="item-top">
+        <b>Item #${idx+1}</b>
+        ${items.length>1?`<button class="btn sm d" data-del="${idx}" type="button">Remove</button>`:""}
+      </div>
+      <div>
+        <label>Product / Item Name (Pick from ArrameX Catalog or Master Inventory)</label>
+        <input list="itemList" data-k="desc" data-i="${idx}" value="${esc(it.desc)}">
+      </div>
+      <div style="margin-top:6px">
+        <label>Technical Specifications (Multi-line bullets)</label>
+        <textarea data-k="specs" data-i="${idx}" placeholder="• Specification 1&#10;• Specification 2">${esc(it.specs||"")}</textarea>
+      </div>
+      <div class="grid3" style="margin-top:6px">
+        <div><label>HSN / SAC</label><input data-k="hsn" data-i="${idx}" value="${esc(it.hsn)}"></div>
+        <div><label>Stock Code / Serial No.</label><input data-k="serial" data-i="${idx}" value="${esc(it.serial)}" placeholder="SMD/15HF/01"></div>
+        <div><label>UOM</label><input data-k="unit" data-i="${idx}" value="${esc(it.unit)}"></div>
+      </div>
+      <div class="grid3" style="margin-top:6px">
+        <div><label>Qty</label><input type="number" step="0.01" data-k="qty" data-i="${idx}" value="${it.qty}"></div>
+        <div><label>Unit Price (₹)</label><input type="number" step="0.01" data-k="rate" data-i="${idx}" value="${it.rate}"></div>
+        <div><label>GST %</label>
+          <select data-k="gst" data-i="${idx}">
+            ${[0,5,12,18,28].map(g=>`<option value="${g}" ${Number(it.gst)===g?"selected":""}>${g}%</option>`).join("")}
+          </select>
+        </div>
+      </div>`;
+    w.appendChild(c);
+  });
+
+  w.querySelectorAll("input,select,textarea").forEach(el=>{
+    el.oninput=()=>{
+      const i=Number(el.dataset.i),k=el.dataset.k;
+      items[i][k]=(k==="qty"||k==="rate"||k==="gst")?Number(el.value||0):el.value;
+      if(k==="desc"){
+        const pHit=products.find(p=>p.name===el.value);
+        if(pHit){
+          items[i].specs=pHit.specs||"";
+          items[i].image=pHit.image||fallbackImg(pHit.category);
+          items[i].hsn=pHit.hsn||"90221410";
+          items[i].gst=Number(pHit.gst)||5;
+          if(pHit.price)items[i].rate=Number(pHit.price);
+          renderItemsEditor();
+        }else{
+          const mHit=syncedItems.find(x=>x.label===el.value);
+          if(mHit){
+            items[i].desc=mHit.name;
+            if(mHit.hsn&&mHit.hsn!=="-")items[i].hsn=mHit.hsn;
+            if(mHit.serial&&mHit.serial!=="-")items[i].serial=mHit.serial;
+            if(mHit.unit)items[i].unit=mHit.unit;
+            renderItemsEditor();
+          }
+        }
+      }
+      renderPreview();
+    };
+  });
+  w.querySelectorAll("[data-del]").forEach(b=>{
+    b.onclick=()=>{items.splice(Number(b.dataset.del),1);renderItemsEditor();renderPreview()};
+  });
+}
+
+function renderPreview(){
+  if(!CFG||!curDoc)return;
+  const CO=CFG.company, BK=CFG.bank, SG=CFG.signatory, LG=CFG.logos;
+  const mode=$("fTaxMode").value;
+  const gstin=($("fGstin").value||"").trim().toUpperCase();
+  const useTax=mode!=="none";
+  const isIntra=mode==="intra"||(mode==="auto"&&(!gstin||gstin.startsWith("33")));
+  const showImg=$("fShowImg").value==="yes";
+
+  let totalQty=0,subTotal=0;
+  items.forEach(it=>{
+    totalQty+=(Number(it.qty)||0);
+    subTotal+=(Number(it.qty)||0)*(Number(it.rate)||0);
+  });
+
+  const discount=Math.max(0,Number($("fDiscount").value)||0);
+  const taxableAfterDisc=Math.max(0,subTotal-discount);
+  const discRatio=subTotal>0?(taxableAfterDisc/subTotal):1;
+
+  let cgstTot=0,sgstTot=0,igstTot=0;
+  const rowsHtml=items.map((it,i)=>{
+    const q=Number(it.qty)||0, r=Number(it.rate)||0, amt=q*r;
+    const ratePct=useTax?(Number(it.gst)||0)/100:0;
+    const tax=(amt*discRatio)*ratePct;
+    if(isIntra){cgstTot+=tax/2;sgstTot+=tax/2}else{igstTot+=tax}
+
+    return `<tr>
+      <td style="text-align:center;font-weight:600">${i+1}</td>
+      <td>
+        <div class="item-row-flex">
+          ${showImg&&it.image?`<img class="item-thumb" src="${esc(it.image)}" alt="" onerror="this.style.display='none'">`:""}
+          <div>
+            <b style="font-size:11px;color:#0f172a">${esc(it.desc||"[Item Description]")}</b>
+            ${it.specs?`<div class="item-spec">${esc(it.specs)}</div>`:""}
+            ${it.serial?`<span class="item-sn">Batch / S/N: ${esc(it.serial)}</span>`:""}
+          </div>
+        </div>
+      </td>
+      <td>${esc(it.hsn||"-")}</td>
+      <td class="num">${q} ${esc(it.unit)}</td>
+      ${curDoc.showPrices?`<td class="num">${fmtMoney(r)}</td>`:""}
+      ${useTax?`<td class="num">${it.gst}%</td>`:""}
+      ${curDoc.showPrices?`<td class="num"><b>${fmtMoney(amt)}</b></td>`:""}
+    </tr>`;
+  }).join("");
+
+  const freight=Number($("fFreight").value)||0;
+  const totalGst=useTax?(cgstTot+sgstTot+igstTot):0;
+  const rawGrand=taxableAfterDisc+totalGst+freight;
+  const grand=curDoc.showPrices?Math.round(rawGrand):0;
+  const roundDiff=curDoc.showPrices?(grand-rawGrand):0;
+
+  lastCalc={totalQty, subTotal:curDoc.showPrices?subTotal:0, discount, taxable:curDoc.showPrices?taxableAfterDisc:0, totalGst:curDoc.showPrices?totalGst:0, grand};
+
+  const showTransport=(curDoc.id==="RGP"||curDoc.id==="NRGP"||curDoc.id==="DC"||curDoc.id==="INV");
+  const isGate=(curDoc.id==="RGP"||curDoc.id==="NRGP");
+  const bonus=($("fBonus").value||"").trim();
+
+  $("a4").innerHTML=`
+    <div>
+      <div class="a4-accent"></div>
+      <div class="a4-head">
+        <div class="a4-brand">
+          <img class="a4-co-logo" src="${esc(LG.companyLogo)}" alt="Company Logo" onerror="this.style.display='none'">
+          <div>
+            <div class="co-name">${esc(CO.name)}</div>
+            <div class="co-tag">${esc(CO.tagline)}</div>
+            <div class="co-sub">
+              ${esc(CO.address)}<br>
+              <b>Ph:</b> ${esc(CO.phone)} &nbsp;|&nbsp; <b>Email:</b> ${esc(CO.email)} &nbsp;|&nbsp; ${esc(CO.website)}<br>
+              <b>GSTIN:</b> ${esc(CO.gstin)} &nbsp;|&nbsp; <b>State:</b> ${esc(CO.state)}
+            </div>
+          </div>
+        </div>
+        <div class="doc-badge">
+          <img class="a4-arramex-logo" src="${esc(LG.brandLogo)}" alt="ArrameX Logo" onerror="this.style.display='none'">
+          <div class="doc-pill">${esc(curDoc.label)}</div>
+          <div class="doc-meta">
+            <b>${curDoc.id} No:</b> ${esc($("fDocNo").value)}<br>
+            <b>Date:</b> ${esc($("fDate").value)}
+            ${$("fCustId").value.trim()?`<br><b>Cust / Ref ID:</b> ${esc($("fCustId").value.trim())}`:""}
+          </div>
+        </div>
+      </div>
+
+      <div class="a4-boxes">
+        <div class="box">
+          <h4>${esc(curDoc.partyTitle)}</h4>
+          <p><b style="font-size:11.5px;color:#0f172a">${esc($("fParty").value||"[Party / Hospital / Vendor Name]")}</b>
+${esc($("fAddr").value||"[Full Address]")}</p>
+          <p><b>GSTIN:</b> ${esc(gstin||"Unregistered / N/A")} &nbsp;|&nbsp; <b>Contact:</b> ${esc($("fContact").value||"-")}</p>
+        </div>
+        <div class="box">
+          <h4>Reference &amp; Dispatch Details</h4>
+          <p><b>${esc(curDoc.ref1)}:</b> ${esc($("fRef1").value||"-")}</p>
+          <p><b>${esc(curDoc.ref2)}:</b> ${esc($("fRef2").value||"-")}</p>
+          ${showTransport?`<p><b>Purpose:</b> ${esc($("fPurpose").value)}</p><p><b>Vehicle / LR No:</b> ${esc($("fVehicle").value||"-")}</p>`:`<p><b>Purpose:</b> ${esc($("fPurpose").value)}</p>`}
+        </div>
+      </div>
+
+      <table class="doc-tbl">
+        <thead>
+          <tr>
+            <th style="width:28px;text-align:center">Sl</th>
+            <th>Product Description &amp; Technical Specifications</th>
+            <th style="width:68px">HSN/SAC</th>
+            <th class="num" style="width:68px">Qty</th>
+            ${curDoc.showPrices?`<th class="num" style="width:88px">Unit Price</th>`:""}
+            ${useTax?`<th class="num" style="width:44px">GST</th>`:""}
+            ${curDoc.showPrices?`<th class="num" style="width:98px">Total</th>`:""}
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      ${bonus?`<div style="margin:6px 0;padding:6px 10px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:6px;font-size:10.5px;color:#0f4c5c"><b>★ ${esc(bonus)}</b></div>`:""}
+
+      ${curDoc.showPrices?`
+      <div class="a4-summary">
+        <div class="words-box">
+          <b style="color:#0f4c5c">Amount Chargeable (in words):</b><br>
+          <span style="font-weight:600">${numToWordsINR(grand)}</span>
+        </div>
+        <table class="totals-tbl">
+          <tr><td>Sub Total</td><td class="num">${fmtMoney(subTotal)}</td></tr>
+          ${discount>0?`<tr><td style="color:#047857;font-weight:600">Special Discount</td><td class="num" style="color:#047857;font-weight:600">- ${fmtMoney(discount)}</td></tr>`:""}
+          ${useTax&&isIntra?`<tr><td>CGST</td><td class="num">${fmtMoney(cgstTot)}</td></tr><tr><td>SGST</td><td class="num">${fmtMoney(sgstTot)}</td></tr>`:""}
+          ${useTax&&!isIntra?`<tr><td>IGST</td><td class="num">${fmtMoney(igstTot)}</td></tr>`:""}
+          ${freight?`<tr><td>Freight / Packing</td><td class="num">${fmtMoney(freight)}</td></tr>`:""}
+          ${Math.abs(roundDiff)>=0.005?`<tr><td>Round Off</td><td class="num">${roundDiff>0?"+":""}${roundDiff.toFixed(2)}</td></tr>`:""}
+          <tr class="grand"><td>Grand Total</td><td class="num">${fmtMoney(grand)}</td></tr>
+        </table>
+      </div>`:""}
+
+      <div class="${curDoc.showBank?"a4-bottom-grid":""}" style="${curDoc.showBank?"":"margin-top:10px"}">
+        ${curDoc.showBank?`
+        <div class="a4-terms">
+          <h4>Bank Account Details</h4>
+          <div>
+            <b>Bank Name:</b> ${esc(BK.bankName)}<br>
+            <b>Branch:</b> ${esc(BK.branch)}<br>
+            <b>A/C Number:</b> ${esc(BK.accountNumber)}<br>
+            <b>A/C Name:</b> ${esc(BK.accountName)}<br>
+            <b>IFSC Code:</b> ${esc(BK.ifsc)}
+          </div>
+        </div>`:""}
+        <div class="a4-terms">
+          <h4>Terms &amp; Conditions</h4>
+          <div style="white-space:pre-line">${esc($("fTerms").value)}</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="a4-signs">
+        <div class="sign-box"><div class="sign-line">Prepared By</div></div>
+        <div class="sign-box"><div class="sign-line">${isGate?"Security Gate Out / In":"Customer / Receiver Sign"}</div></div>
+        <div class="md-sign">
+          With Regards,<br><br>
+          <b>${esc(SG.name)}</b><br>
+          ${esc(SG.designation)}<br>
+          ${esc(CO.name)}<br>
+          ${esc(SG.phone)}
+        </div>
+      </div>
+      <div class="a4-foot">
+        <span>ISO 13485 Controlled Document · ${curDoc.id} · Status: ${esc($("fStatus").value)}</span>
+        <span>${esc(CO.website)} · ${esc(CO.email)}</span>
+      </div>
+    </div>
+  `;
+}
+
+/* ================= PRODUCTS CATALOG VIEW ================= */
+function renderProducts(){
+  const cats=["All","Mobile X-Ray","Fixed X-Ray","DR / Flat Panel","Accessories"];
+  const pills=$("catPills");pills.textContent="";
+  cats.forEach(c=>{
+    const b=document.createElement("button");
+    b.textContent=c;b.className=c===curCat?"on":"";
+    b.onclick=()=>{curCat=c;renderProducts()};
+    pills.appendChild(b);
+  });
+
+  const q=($("pSearch").value||"").trim().toLowerCase();
+  const list=products.filter(p=>{
+    if(curCat!=="All"&&p.category!==curCat)return false;
+    if(q&&!`${p.name} ${p.category} ${p.power} ${p.kv} ${p.ma} ${p.specs} ${p.applications}`.toLowerCase().includes(q))return false;
+    return true;
+  });
+
+  const grid=$("prodGrid");grid.textContent="";
+  if(!list.length){
+    grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--mu)">No matching products found.</div>';
+    return;
+  }
+
+  list.forEach(p=>{
+    const imgSrc=p.image||fallbackImg(p.category);
+    const card=document.createElement("div");card.className="pcard";
+    card.innerHTML=`
+      <div class="pcard-img-wrap">
+        <span class="pcard-badge">${esc(p.category)} · ${esc(p.id)}</span>
+        <img class="pcard-img" src="${esc(imgSrc)}" alt="${esc(p.name)}" onerror="this.src='${fallbackImg(p.category)}'">
+        <span class="pcard-price-tag">${Number(p.price)>0?fmtMoney(p.price):"On Request"}</span>
+      </div>
+      <div class="pcard-body">
+        <h3 class="pcard-title">${esc(p.name)}</h3>
+        <div class="pcard-pow">${esc(p.power)} · HSN ${esc(p.hsn||"90221410")} · GST ${p.gst||5}%</div>
+        <div class="spec-grid">
+          <div class="spec-item"><small>kV Range</small><span>${esc(p.kv||"-")}</span></div>
+          <div class="spec-item"><small>mA Range</small><span>${esc(p.ma||"-")}</span></div>
+          <div class="spec-item"><small>Focal Spot</small><span>${esc(p.focalSpot||"-")}</span></div>
+          <div class="spec-item"><small>Applications</small><span>${esc(p.applications||"-")}</span></div>
+        </div>
+        <div class="pcard-meta">
+          <b>UI &amp; Collimator:</b> ${esc(p.ui||"-")}<br>
+          <b>Highlights:</b> ${esc(p.features||"-")}
+        </div>
+      </div>
+      <div class="pcard-foot">
+        <button class="btn sm p" data-use="QUO" type="button">+ Quotation</button>
+        <button class="btn sm" data-use="PI" type="button">+ PI</button>
+        <button class="btn sm" data-use="INV" type="button">+ Invoice</button>
+        <button class="btn sm" data-use="PO" type="button">+ PO</button>
+      </div>`;
+    card.querySelectorAll("[data-use]").forEach(btn=>{
+      btn.onclick=()=>addProductToDoc(p, btn.dataset.use);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function addProductToDoc(p, docId){
+  const targetDoc=DOC_TYPES.find(d=>d.id===docId)||DOC_TYPES[0];
+  const newItem={
+    desc:p.name, specs:p.specs||"", image:p.image||fallbackImg(p.category),
+    hsn:p.hsn||"90221410", serial:"", qty:1, unit:"Nos", rate:Number(p.price)||0, gst:Number(p.gst)||5
+  };
+  if(items.length===1&&(!items[0].desc||items[0].isDefault)){items=[newItem]}else{items.push(newItem)}
+  selectDoc(targetDoc);
+  renderItemsEditor();
+  renderPreview();
+  switchMode("docs");
+  toast(`Added ${p.name} to ${targetDoc.label}`);
+}
+
+/* ================= ADD NEW PRODUCT ================= */
+$("bNewProd").onclick=()=>{
+  $("npId").value="PRD-"+String(products.length+1).padStart(3,"0");
+  $("npName").value="";$("npImg").value="assets/images/product-fixed.svg";
+  $("npPow").value="";$("npKv").value="40kV - 125kV";$("npMa").value="";
+  $("npFocal").value="1 mm / 2 mm Dual Focus";$("npUi").value="Manual LED Collimator; Digital APR Touchscreen";
+  $("npFeat").value="";$("npApp").value="Hospitals, Diagnostic Centers";$("npPrice").value="0";$("npSpecs").value="";
+  $("prodDlg").showModal();
+};
+$("pClose").onclick=()=>$("prodDlg").close();
+$("pCan").onclick=()=>$("prodDlg").close();
+
+$("pSave").onclick=async()=>{
+  const name=$("npName").value.trim();
+  if(!name){toast("Enter Product Name.",true);return}
+  if(!pass)pass=prompt("Enter editing passcode to save product to Google Sheets:")||"";
+  if(!pass)return;
+
+  const p={
+    id:$("npId").value.trim()||("PRD-"+String(products.length+1).padStart(3,"0")),
+    name, category:$("npCat").value, image:$("npImg").value.trim()||fallbackImg($("npCat").value),
+    power:$("npPow").value.trim()||"-", kv:$("npKv").value.trim()||"-", ma:$("npMa").value.trim()||"-",
+    focalSpot:$("npFocal").value.trim()||"-", ui:$("npUi").value.trim()||"-",
+    features:$("npFeat").value.trim()||"-", applications:$("npApp").value.trim()||"-",
+    specs:$("npSpecs").value.trim()||("• "+name), hsn:$("npHsn").value.trim()||"90221410",
+    gst:Number($("npGst").value)||5, price:Number($("npPrice").value)||0, status:"Active"
+  };
+
+  const rowValues=[p.id,p.name,p.category,p.power,p.kv,p.ma,p.focalSpot,p.ui,p.features,p.applications,p.specs,p.hsn,(p.gst/100),p.price,p.status];
+  const btn=$("pSave");btn.disabled=true;btn.textContent="Saving…";
+  try{
+    await api({action:"append",sheet:"Products Catalog",values:rowValues,passcode:pass});
+    try{sessionStorage.setItem("pc",pass)}catch(e){}
+    products.push(p);refreshDatalist();renderProducts();$("prodDlg").close();
+    toast(`Saved ${p.name} to Products Catalog`);
+  }catch(e){
+    if(/passcode/i.test(e.message)){pass="";try{sessionStorage.removeItem("pc")}catch(x){}}
+    toast("Save failed: "+e.message,true);
+  }
+  btn.disabled=false;btn.textContent="☁ Save Product to Sheet";
+};
+
+/* ================= SAVE DOCUMENT TO GOOGLE SHEETS ================= */
+async function saveToSheet(){
+  const docNo=$("fDocNo").value.trim(), party=$("fParty").value.trim();
+  if(!docNo){toast("Enter a Document No.",true);return}
+  if(!party){toast("Enter Party / Customer Name.",true);return}
+  if(!pass)pass=prompt("Enter editing passcode to save to Google Sheets:")||"";
+  if(!pass)return;
+
+  const itemSummary=items.filter(i=>i.desc.trim())
+    .map(i=>`${i.desc.trim()}${i.serial?" [S/N: "+i.serial.trim()+"]":""} (${i.qty} ${i.unit})`).join(" | ");
+
+  const rowValues=[
+    docNo, curDoc.id, $("fDate").value||"", party,
+    $("fGstin").value.trim().toUpperCase()||"-",
+    $("fContact").value.trim()||"-",
+    $("fRef1").value.trim()||"-",
+    $("fPurpose").value||"-",
+    $("fVehicle").value.trim()||"-",
+    itemSummary||"-",
+    lastCalc.totalQty,
+    Number(lastCalc.taxable.toFixed(2)),
+    Number(lastCalc.totalGst.toFixed(2)),
+    Number(lastCalc.grand.toFixed(2)),
+    $("fRef2").value||"",
+    $("fStatus").value||curDoc.statusDefault,
+    "",
+    ($("fBonus").value?($("fBonus").value+" | "):"")+$("fTerms").value.replace(/\n+/g," ; ").slice(0,220)
+  ];
+
+  const btn=$("bSaveSheet");btn.disabled=true;btn.textContent="Saving…";
+  try{
+    await api({action:"append",sheet:"Document Log",values:rowValues,passcode:pass});
+    try{sessionStorage.setItem("pc",pass)}catch(e){}
+    getSeq(curDoc.id,true);
+    toast(`Saved ${docNo} to Google Sheets (Document Log)`);
+  }catch(e){
+    if(/passcode/i.test(e.message)){pass="";try{sessionStorage.removeItem("pc")}catch(x){}}
+    toast("Save failed: "+e.message,true);
+  }
+  btn.disabled=false;btn.textContent="☁ Save to Sheet";
+}
+
+async function openSavedLog(){
+  $("logBody").textContent="Loading saved documents from Google Sheets…";
+  $("logDlg").showModal();
+  try{
+    const res=await api({action:"list",sheet:"Document Log"});
+    const v=res.values||[];
+    if(v.length<=1){$("logBody").innerHTML="<p style='color:var(--mu)'>No documents saved yet.</p>";return}
+    const head=v[0], rows=v.slice(1).filter(r=>r.some(x=>String(x).trim())).reverse();
+    let html='<table class="log-tbl"><thead><tr>'+head.slice(0,10).map(h=>`<th>${esc(h)}</th>`).join("")+`<th>${esc(head[13]||"Grand Total")}</th><th>${esc(head[15]||"Status")}</th></tr></thead><tbody>`;
+    rows.slice(0,100).forEach(r=>{
+      html+="<tr>"+r.slice(0,10).map(c=>`<td title="${esc(c)}">${esc(c)}</td>`).join("")+`<td><b>${esc(r[13]||"")}</b></td><td>${esc(r[15]||"")}</td></tr>`;
+    });
+    html+="</tbody></table>";
+    $("logBody").innerHTML=html;
+  }catch(e){
+    $("logBody").innerHTML=`<p style="color:var(--er)">Could not load Document Log: ${esc(e.message)}</p>`;
+  }
+}
+
+/* ================= LIVE SYNC & BOOTSTRAP ================= */
+function refreshDatalist(){
+  const opts=[
+    ...products.map(p=>`<option value="${esc(p.name)}">`),
+    ...syncedItems.map(x=>`<option value="${esc(x.label)}">`)
+  ];
+  $("itemList").innerHTML=opts.join("");
+}
+
+async function syncSheets(){
+  toast("Syncing with Google Sheets…");
+  const safeList=s=>api({action:"list",sheet:s}).catch(()=>null);
+  const [pRes,mRes,vRes]=await Promise.all([
+    safeList("Products Catalog"),
+    safeList("Master Inventory"),
+    safeList("Approved Vendor List (AVL)")
+  ]);
+
+  // Merge Google Sheet products while preserving local image paths from products.json
+  if(pRes&&pRes.values&&pRes.values.length>1){
+    const imgMap=new Map(products.map(p=>[p.id,p.image]));
+    const rows=pRes.values.slice(1).filter(r=>r[1]);
+    if(rows.length){
+      products=rows.map(r=>({
+        id:r[0]||"", name:r[1]||"", category:r[2]||"Fixed X-Ray",
+        image:imgMap.get(r[0])||fallbackImg(r[2]),
+        power:r[3]||"", kv:r[4]||"", ma:r[5]||"", focalSpot:r[6]||"", ui:r[7]||"",
+        features:r[8]||"", applications:r[9]||"", specs:r[10]||"", hsn:r[11]||"90221410",
+        gst:parseFloat(String(r[12]||"5").replace("%",""))||5,
+        price:parseFloat(String(r[13]||"0").replace(/[^0-9.]/g,""))||0,
+        status:r[14]||"Active"
+      }));
+    }
+  }
+  if(mRes&&mRes.values&&mRes.values.length>1){
+    const h=mRes.values[0].map(s=>String(s).trim().toLowerCase());
+    const iName=h.indexOf("item name"),iHsn=h.findIndex(x=>x.includes("hsn")),iCode=h.indexOf("stock code"),iUom=h.indexOf("uom");
+    syncedItems=mRes.values.slice(1).filter(r=>r[iName]).map(r=>({
+      name:r[iName],hsn:r[iHsn]||"",serial:r[iCode]||"",unit:r[iUom]||"Nos",
+      label:`${r[iName]}${r[iCode]&&r[iCode]!=="-"?" ["+r[iCode]+"]":""}`
+    }));
+  }
+  if(vRes&&vRes.values&&vRes.values.length>1){
+    const h=vRes.values[0].map(s=>String(s).trim().toLowerCase());
+    const iName=h.indexOf("vendor name"),iGstin=h.findIndex(x=>x.includes("gstin")),iCont=h.findIndex(x=>x.includes("contact")),iLoc=h.indexOf("location");
+    syncedVendors=vRes.values.slice(1).filter(r=>r[iName]).map(r=>({
+      name:r[iName],gstin:r[iGstin]||"",contact:r[iCont]||"",addr:r[iLoc]||""
+    }));
+    $("vendorList").innerHTML=syncedVendors.map(v=>`<option value="${esc(v.name)}">`).join("");
+  }
+  refreshDatalist();
+  renderProducts();
+  toast(`Synced ${products.length} products, ${syncedItems.length} stock items & ${syncedVendors.length} vendors`);
+}
+
+async function init(){
+  try{
+    const [cRes,pRes]=await Promise.all([
+      fetch("assets/data/company.json").then(r=>r.json()),
+      fetch("assets/data/products.json").then(r=>r.json())
+    ]);
+    CFG=cRes;
+    DOC_TYPES=CFG.documentTypes;
+    products=pRes;
+
+    // Apply logos from company.json
+    $("hdrCoLogo").src=CFG.logos.companyLogo;
+    $("hdrBrandLogo").src=CFG.logos.brandLogo;
+    $("catBrandLogo").src=CFG.logos.brandLogo;
+
+    const p0=products[2]||products[0];
+    items=[{desc:p0.name, specs:p0.specs, image:p0.image, hsn:p0.hsn, serial:"", qty:1, unit:"Nos", rate:p0.price, gst:p0.gst, isDefault:true}];
+
+    $("fDate").value=new Date().toISOString().slice(0,10);
+    refreshDatalist();
+    renderItemsEditor();
+    selectDoc(DOC_TYPES[0]);
+    syncSheets();
+  }catch(e){
+    toast("Serve via Vercel / local server so assets/data/*.json loads properly.",true);
+  }
+}
+
+$("fParty").oninput=()=>{
+  const v=syncedVendors.find(x=>x.name===$("fParty").value);
+  if(v){
+    if(v.gstin&&v.gstin!=="-")$("fGstin").value=v.gstin;
+    if(v.contact&&v.contact!=="-")$("fContact").value=v.contact;
+    if(v.addr&&v.addr!=="-")$("fAddr").value=v.addr;
+  }
+  renderPreview();
+};
+["fDocNo","fDate","fRef1","fCustId","fRef2","fVehicle","fPurpose","fGstin","fContact","fAddr","fTaxMode","fDiscount","fFreight","fStatus","fShowImg","fBonus","fTerms"].forEach(id=>{
+  $(id).oninput=renderPreview;
+});
+$("pSearch").oninput=renderProducts;
+$("bAddItem").onclick=()=>{items.push({desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5});renderItemsEditor();renderPreview()};
+$("bNextNo").onclick=()=>{$("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,true);renderPreview();toast("Incremented document number")};
+$("bSaveSheet").onclick=saveToSheet;
+$("bLog").onclick=openSavedLog;
+$("logClose").onclick=()=>$("logDlg").close();
+$("bPrint").onclick=()=>window.print();
+$("bSync").onclick=syncSheets;
+
+init();
+</script>
+</body>
+</html>

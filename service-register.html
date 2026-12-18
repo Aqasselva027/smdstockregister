@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Service / Installation Register — Sastha Medistek Devices</title>
+<link rel="icon" href="/assets/smd-logo.png" type="image/png">
+<style>
+  :root{
+    --navy:#1f3550;
+    --navy-2:#2c4a6b;
+    --gold:#eab358;
+    --gold-2:#f0ad4e;
+    --cream:#f7f4ee;
+    --paper:#ffffff;
+    --ink:#26313d;
+    --muted:#6b7785;
+    --line:#d8dde2;
+    --ok:#2f8f5b;
+    --warn:#c0562c;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    background:linear-gradient(180deg,var(--cream) 0%, #eef1ee 100%);
+    color:var(--ink);
+    padding:calc(18px + env(safe-area-inset-top)) 12px calc(60px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;
+  }
+  .app{
+    max-width:720px;
+    margin:0 auto;
+  }
+  /* Top app bar / letterhead */
+  .letterhead{
+    background:var(--navy);
+    background:linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
+    border-radius:var(--radius);
+    color:#fff;
+    padding:16px 16px 14px;
+    box-shadow:0 8px 24px rgba(31,53,80,0.25);
+  }
+  .letterhead-top{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .letterhead img.smd-logo{
+    height:50px;width:50px;border-radius:50%;background:#fff;padding:4px;flex-shrink:0;
+    display:block;
+  }
+  .letterhead .company{
+    flex:1;
+    min-width:0;
+  }
+  .letterhead .company h1{
+    margin:0;
+    font-size:13.5px;
+    letter-spacing:.3px;
+    font-weight:700;
+    line-height:1.3;
+  }
+  .letterhead .company p{
+    margin:2px 0 0;
+    font-size:10px;
+    color:#c9d6e2;
+    line-height:1.35;
+  }
+  .arramex-mark{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    flex-shrink:0;
+  }
+  .arramex-mark img.arramex-logo{
+    height:26px;
+    width:auto;
+    display:block;
+  }
+  .arramex-mark span{
+    font-size:16px;
+    font-weight:800;
+    letter-spacing:.2px;
+    color:#fff;
+    white-space:nowrap;
+  }
+  .arramex-mark small{
+    display:block;
+    font-size:8.5px;
+    font-weight:500;
+    letter-spacing:.6px;
+    color:#c9d6e2;
+    text-transform:uppercase;
+    margin-top:-2px;
+  }
+  @media (max-width:360px){
+    .arramex-mark span{font-size:14px;}
+    .letterhead .company h1{font-size:12px;}
+    .letterhead .company p{display:none;}
+  }
+
+  .form-title{
+    text-align:center;
+    margin:16px 0 6px;
+  }
+  .form-title h2{
+    margin:0;
+    font-size:19px;
+    color:var(--navy);
+    letter-spacing:.3px;
+  }
+  .form-title span{
+    display:block;
+    font-size:11.5px;
+    color:var(--muted);
+    margin-top:2px;
+  }
+
+  /* Cards */
+  .card{
+    background:var(--paper);
+    border-radius:var(--radius);
+    padding:16px 16px 18px;
+    margin-top:14px;
+    box-shadow:0 2px 10px rgba(38,49,61,0.06);
+    border:1px solid var(--line);
+  }
+  .card h3{
+    margin:0 0 12px;
+    font-size:12.5px;
+    text-transform:uppercase;
+    letter-spacing:.9px;
+    color:var(--gold-2);
+    font-weight:700;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .card h3::before{
+    content:'';
+    width:6px;height:6px;border-radius:50%;
+    background:var(--gold-2);
+    display:inline-block;
+  }
+  .field{
+    margin-bottom:12px;
+  }
+  .field:last-child{margin-bottom:0;}
+  .field label{
+    display:block;
+    font-size:11.5px;
+    font-weight:600;
+    color:var(--navy);
+    margin-bottom:5px;
+  }
+  .field input[type=text],
+  .field input[type=date],
+  .field input[type=tel],
+  .field textarea{
+    width:100%;
+    padding:12px 11px;
+    border:1.5px solid var(--line);
+    border-radius:9px;
+    font-size:16px;
+    font-family:inherit;
+    color:var(--ink);
+    background:#fcfcfb;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  .field input:focus,
+  .field textarea:focus{
+    outline:none;
+    border-color:var(--gold-2);
+    box-shadow:0 0 0 3px rgba(240,173,78,0.18);
+    background:#fff;
+  }
+  .field textarea{
+    resize:vertical;
+    min-height:56px;
+    line-height:1.4;
+  }
+  .row2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+  }
+  @media (max-width:480px){
+    .row2{grid-template-columns:1fr;}
+  }
+
+  /* Choice groups (pill style) */
+  .choices{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  .choice{
+    position:relative;
+  }
+  .choice input{
+    position:absolute;
+    opacity:0;
+    width:100%;height:100%;
+    margin:0;
+    cursor:pointer;
+  }
+  .choice span{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:11px 16px;
+    border-radius:999px;
+    border:1.5px solid var(--line);
+    font-size:14px;
+    color:var(--navy);
+    background:#fcfcfb;
+    cursor:pointer;
+    user-select:none;
+    transition:all .15s;
+  }
+  .choice input:checked + span{
+    background:var(--navy);
+    border-color:var(--navy);
+    color:#fff;
+  }
+  .choice.status-ok input:checked + span{
+    background:var(--ok); border-color:var(--ok);
+  }
+  .choice.status-warn input:checked + span{
+    background:var(--warn); border-color:var(--warn);
+  }
+
+  /* Signature pads */
+  .sig-block{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:14px;
+    margin-top:4px;
+  }
+  @media (max-width:480px){
+    .sig-block{grid-template-columns:1fr;}
+  }
+  .sig-unit label{
+    display:block;
+    font-size:11.5px;
+    font-weight:600;
+    color:var(--navy);
+    margin-bottom:5px;
+  }
+  .sig-pad-wrap{
+    position:relative;
+    border:1.5px dashed var(--line);
+    border-radius:9px;
+    background:#fcfcfb;
+    overflow:hidden;
+  }
+  canvas.sig-pad{
+    width:100%;
+    height:110px;
+    display:block;
+    touch-action:none;
+    background:#fcfcfb;
+  }
+  .sig-clear{
+    position:absolute;
+    top:6px;right:6px;
+    font-size:10.5px;
+    padding:4px 9px;
+    border-radius:999px;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--muted);
+    cursor:pointer;
+  }
+  .sig-caption{
+    font-size:10.5px;
+    color:var(--muted);
+    margin-top:4px;
+  }
+  .seal-box{
+    margin-top:14px;
+    border:1.5px dashed var(--line);
+    border-radius:9px;
+    height:70px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:11px;
+    color:var(--muted);
+    background:#fcfcfb;
+  }
+
+  /* Footer / authorised signatory */
+  .letter-footer{
+    text-align:center;
+    margin-top:16px;
+    padding-top:14px;
+    border-top:1px solid var(--line);
+    font-size:11.5px;
+    color:var(--muted);
+    line-height:1.6;
+  }
+  .letter-footer strong{color:var(--navy);}
+
+  /* Action bar */
+  .actions{
+    position:sticky;
+    bottom:calc(12px + env(safe-area-inset-bottom));
+    margin-top:20px;
+    display:flex;
+    gap:10px;
+    justify-content:center;
+    flex-wrap:wrap;
+  }
+  .btn{
+    border:none;
+    border-radius:999px;
+    padding:13px 22px;
+    font-size:14px;
+    font-weight:700;
+    cursor:pointer;
+    box-shadow:0 6px 18px rgba(31,53,80,0.22);
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+  }
+  .btn-primary{
+    background:var(--gold-2);
+    color:#20303f;
+  }
+  .btn-secondary{
+    background:#fff;
+    color:var(--navy);
+    border:1.5px solid var(--line);
+    box-shadow:none;
+  }
+
+  .hint{
+    text-align:center;
+    font-size:11px;
+    color:var(--muted);
+    margin-top:10px;
+  }
+
+  /* Print styles: clean letterhead document, 1-2 pages */
+  @media print{
+    body{background:#fff;padding:0;}
+    .actions,.hint,.sig-clear{display:none !important;}
+    .app{max-width:100%;}
+    .letterhead{
+      border-radius:0;
+      box-shadow:none;
+      -webkit-print-color-adjust:exact;
+      print-color-adjust:exact;
+    }
+    .card{
+      box-shadow:none;
+      border:1px solid #ccc;
+      break-inside:avoid;
+      margin-top:10px;
+      padding:12px 14px 14px;
+    }
+    .form-title{margin:12px 0 4px;}
+    canvas.sig-pad{background:#fff;}
+    .sig-pad-wrap{border-style:solid;}
+    @page{margin:14mm 12mm;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="letterhead">
+    <div class="letterhead-top">
+      <img class="smd-logo" src="/assets/smd-logo.png" alt="SMD logo">
+      <div class="company">
+        <h1>SASTHA MEDISTEK DEVICES PRIVATE LIMITED</h1>
+        <p>Medical Imaging &amp; X-Ray Equipment<br>
+        No.37, Pl.No.135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai – 600 060</p>
+      </div>
+      <div class="arramex-mark">
+        <img class="arramex-logo" src="/assets/arramex-logo.png" alt="ArrameX">
+        <span>ArrameX<small>HF Digital X-Rays</small></span>
+      </div>
+    </div>
+  </div>
+  <div class="form-title">
+    <h2>Service &amp; Installation Register</h2>
+    <span>Fill on site — print or save as PDF when complete</span>
+  </div>
+
+  <!-- Visit info -->
+  <div class="card">
+    <h3>Visit Details</h3>
+    <div class="row2">
+      <div class="field">
+        <label>Date</label>
+        <input type="date" id="visitDate">
+      </div>
+      <div class="field">
+        <label>Report No. (optional)</label>
+        <input type="text" id="reportNo" placeholder="e.g. SR-0142">
+      </div>
+    </div>
+    <div class="field">
+      <label>Type of Visit</label>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="visitType" value="Installation" checked><span>Installation</span></label>
+        <label class="choice"><input type="radio" name="visitType" value="Service"><span>Service</span></label>
+        <label class="choice"><input type="radio" name="visitType" value="Preventive Maintenance"><span>Preventive Maintenance</span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Institute details -->
+  <div class="card">
+    <h3>Institute / Customer Details</h3>
+    <div class="field">
+      <label>Institute Name</label>
+      <input type="text" id="instName" placeholder="Hospital / clinic name">
+    </div>
+    <div class="field">
+      <label>Location</label>
+      <input type="text" id="instLocation" placeholder="City / area">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>Contact Person</label>
+        <input type="text" id="contactPerson">
+      </div>
+      <div class="field">
+        <label>Contact Number</label>
+        <input type="tel" id="contactNumber">
+      </div>
+    </div>
+  </div>
+
+  <!-- Equipment details -->
+  <div class="card">
+    <h3>Equipment Details</h3>
+    <div class="row2">
+      <div class="field">
+        <label>Equipment Name / Model</label>
+        <input type="text" id="equipModel" placeholder="e.g. Mobile DR X-Ray">
+      </div>
+      <div class="field">
+        <label>Serial Number</label>
+        <input type="text" id="serialNo">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>Date of Installation / Service</label>
+        <input type="date" id="workDate">
+      </div>
+      <div class="field">
+        <label>Engineer Name</label>
+        <input type="text" id="engineerName">
+      </div>
+    </div>
+  </div>
+
+  <!-- Report -->
+  <div class="card">
+    <h3>Service / Installation Report</h3>
+    <div class="field">
+      <label>Work Done / Observations</label>
+      <textarea id="workDone" placeholder="Describe the work carried out and any observations"></textarea>
+    </div>
+    <div class="field">
+      <label>Parts Replaced (if any)</label>
+      <textarea id="partsReplaced" placeholder="List part name, quantity"></textarea>
+    </div>
+    <div class="field">
+      <label>Status After Work</label>
+      <div class="choices">
+        <label class="choice status-ok"><input type="radio" name="status" value="Working" checked><span>&#10003; Working</span></label>
+        <label class="choice status-warn"><input type="radio" name="status" value="Requires Follow-up"><span>&#9888; Requires Follow-up</span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Acknowledgement -->
+  <div class="card">
+    <h3>Acknowledgement</h3>
+    <div class="sig-block">
+      <div class="sig-unit">
+        <label>Customer Representative</label>
+        <input type="text" placeholder="Name" id="custName" style="margin-bottom:8px;width:100%;padding:9px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:16px;font-family:inherit;">
+        <div class="sig-pad-wrap">
+          <canvas class="sig-pad" id="custSig"></canvas>
+          <button type="button" class="sig-clear" data-target="custSig">Clear</button>
+        </div>
+        <div class="sig-caption">Sign above</div>
+      </div>
+      <div class="sig-unit">
+        <label>Service Engineer</label>
+        <input type="text" placeholder="Name" id="engName2" style="margin-bottom:8px;width:100%;padding:9px 10px;border:1.5px solid var(--line);border-radius:9px;font-size:16px;font-family:inherit;">
+        <div class="sig-pad-wrap">
+          <canvas class="sig-pad" id="engSig"></canvas>
+          <button type="button" class="sig-clear" data-target="engSig">Clear</button>
+        </div>
+        <div class="sig-caption">Sign above</div>
+      </div>
+    </div>
+    <div class="seal-box">Institute Seal</div>
+  </div>
+
+  <div class="letter-footer">
+    For <strong>Sastha Medistek Devices Private Limited</strong><br>
+    Authorized Signatory — M. Vel Murugan, Managing Director — +91 98843 59829
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-secondary" id="saveSheetBtn">☁ Save to Sheet</button>
+    <button class="btn btn-primary" id="pdfBtn">&#128190; Save as PDF</button>
+    <button class="btn btn-secondary" id="resetBtn">Reset Form</button>
+  </div>
+  <div class="hint" id="statusMsg" style="display:none;font-weight:600;"></div>
+  <div class="hint" id="printHint">Tip: on mobile, "Save as PDF" opens the print dialog — choose "Save as PDF" as the destination.</div>
+  <div class="hint" id="iframeWarning" style="display:none;color:#c0562c;font-weight:600;">
+    This preview can't open the print dialog. Tap the button below to open the form in its own browser tab, fill it there, then use Save as PDF.
+  </div>
+  <div class="actions" id="newTabRow" style="display:none;">
+    <a class="btn btn-secondary" id="openTabBtn" href="/service-register.html" target="_blank" rel="noopener noreferrer">&#8599; Open in new tab</a>
+  </div>
+
+</div>
+
+<dialog id="pcDialog" style="border:1px solid #d8dde2;border-radius:12px;padding:18px;max-width:360px;width:92%;">
+  <form method="dialog" id="pcForm">
+    <h3 style="margin:0 0 8px;color:#1f3550;">Editing Passcode Required</h3>
+    <p style="margin:0 0 10px;font-size:12.5px;color:#6b7785;">Enter your Sastha Medistek passcode to save this service report to Google Sheets.</p>
+    <input type="password" id="pcInput" placeholder="Enter passcode" style="width:100%;padding:10px;border:1.5px solid #d8dde2;border-radius:8px;font-size:15px;">
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button type="button" id="pcCancel" class="btn btn-secondary" style="padding:8px 14px;box-shadow:none;">Cancel</button>
+      <button type="submit" class="btn btn-primary" style="padding:8px 16px;box-shadow:none;">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  const statusEl = document.getElementById('statusMsg');
+  function showStatus(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.style.display = 'block';
+    statusEl.style.color = isErr ? '#c0562c' : '#2f8f5b';
+  }
+
+  // ---- Signature pad logic (touch + mouse) ----
+  function setupPad(canvas){
+    const ctx = canvas.getContext('2d');
+    function resize(){
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = rect.width * ratio;
+      canvas.height = rect.height * ratio;
+      ctx.scale(ratio, ratio);
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1f3550';
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    let drawing = false;
+    let last = null;
+
+    function getPos(e){
+      const rect = canvas.getBoundingClientRect();
+      if (e.touches && e.touches.length){
+        return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
+      }
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+    function start(e){
+      drawing = true;
+      last = getPos(e);
+      e.preventDefault();
+    }
+    function move(e){
+      if(!drawing) return;
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      last = pos;
+      e.preventDefault();
+    }
+    function end(){ drawing = false; last = null; }
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    canvas.addEventListener('touchstart', start, {passive:false});
+    canvas.addEventListener('touchmove', move, {passive:false});
+    canvas.addEventListener('touchend', end);
+  }
+  document.querySelectorAll('canvas.sig-pad').forEach(setupPad);
+
+  document.querySelectorAll('.sig-clear').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const canvas = document.getElementById(btn.dataset.target);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+    });
+  });
+
+  let inIframe = false;
+  try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
+  if (inIframe) {
+    document.getElementById('printHint').style.display = 'none';
+    document.getElementById('iframeWarning').style.display = 'block';
+    document.getElementById('newTabRow').style.display = 'flex';
+  }
+
+  document.getElementById('pdfBtn').addEventListener('click', ()=>{
+    try {
+      window.print();
+    } catch (err) {
+      showStatus('This preview cannot open print dialog. Tap "Open in new tab" first.', true);
+      document.getElementById('printHint').style.display = 'none';
+      document.getElementById('iframeWarning').style.display = 'block';
+      document.getElementById('newTabRow').style.display = 'flex';
+    }
+  });
+
+  let confirmClear = false;
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    if(!confirmClear){
+      confirmClear = true;
+      document.getElementById('resetBtn').textContent = 'Tap again to clear';
+      setTimeout(()=>{ confirmClear = false; document.getElementById('resetBtn').textContent = 'Reset Form'; }, 3000);
+      return;
+    }
+    confirmClear = false;
+    document.getElementById('resetBtn').textContent = 'Reset Form';
+    document.querySelectorAll('input[type=text], input[type=date], input[type=tel], textarea').forEach(el=>el.value='');
+    document.querySelectorAll('input[type=radio]').forEach(el=>el.checked = el.defaultChecked);
+    document.querySelectorAll('canvas.sig-pad').forEach(c=>{
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0,0,c.width,c.height);
+    });
+    document.getElementById('visitDate').value = new Date().toISOString().split('T')[0];
+  });
+
+  function askPasscode() {
+    let pc = '';
+    try { pc = sessionStorage.getItem('pc') || ''; } catch(e){}
+    if (pc) return Promise.resolve(pc);
+    return new Promise((resolve) => {
+      const dlg = document.getElementById('pcDialog');
+      const inp = document.getElementById('pcInput');
+      inp.value = '';
+      dlg.showModal();
+      setTimeout(()=>inp.focus(), 40);
+      document.getElementById('pcForm').onsubmit = (e) => {
+        e.preventDefault();
+        const v = inp.value.trim();
+        if (!v) return;
+        try { sessionStorage.setItem('pc', v); } catch(err){}
+        dlg.close();
+        resolve(v);
+      };
+      document.getElementById('pcCancel').onclick = () => { dlg.close(); resolve(''); };
+    });
+  }
+
+  document.getElementById('saveSheetBtn').addEventListener('click', async () => {
+    const inst = document.getElementById('instName').value.trim();
+    const model = document.getElementById('equipModel').value.trim();
+    if (!inst && !model) {
+      showStatus('Enter Institute Name or Equipment Model before saving.', true);
+      return;
+    }
+    const visitType = (document.querySelector('input[name="visitType"]:checked') || {}).value || 'Installation';
+    const statusVal = (document.querySelector('input[name="status"]:checked') || {}).value || 'Working';
+    const reportNo = document.getElementById('reportNo').value.trim() || ('SR-' + new Date().toISOString().slice(2,10).replace(/-/g,'') + '-' + String(Math.floor(Math.random()*900)+100));
+    document.getElementById('reportNo').value = reportNo;
+
+    const rowValues = [
+      reportNo,
+      document.getElementById('visitDate').value || '',
+      visitType,
+      inst || '-',
+      document.getElementById('instLocation').value.trim() || '-',
+      document.getElementById('contactPerson').value.trim() || '-',
+      document.getElementById('contactNumber').value.trim() || '-',
+      model || '-',
+      document.getElementById('serialNo').value.trim() || '-',
+      document.getElementById('workDate').value || document.getElementById('visitDate').value || '',
+      document.getElementById('engineerName').value.trim() || document.getElementById('engName2').value.trim() || '-',
+      document.getElementById('workDone').value.trim() || '-',
+      document.getElementById('partsReplaced').value.trim() || '-',
+      statusVal,
+      document.getElementById('custName').value.trim() || '-',
+      new Date().toISOString()
+    ];
+
+    const passcode = await askPasscode();
+    if (!passcode) return;
+
+    const btn = document.getElementById('saveSheetBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      const cfg = await fetch('/config.json').then(r => r.json());
+      const r = await fetch(cfg.apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'append', sheet: 'Service Log', values: rowValues, passcode })
+      });
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      showStatus('Saved report ' + reportNo + ' to Google Sheets (Service Log).', false);
+    } catch (err) {
+      showStatus('Save failed: ' + (err.message || err), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '☁ Save to Sheet';
+    }
+  });
+
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('visitDate').value = today;
+</script>
+</body>
+</html>

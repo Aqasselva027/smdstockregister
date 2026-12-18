@@ -1,0 +1,1038 @@
+// Sastha Medistek Stock & ISO 13485 Automation + Portal API (Code.gs / vercel.gs)
+// Paste into Google Sheet -> Extensions -> Apps Script -> Code.gs (replacing existing code)
+// Deploy -> Manage deployments -> Edit -> Version: New version -> Deploy
+
+const PASSCODE = 'SET_A_STRONG_PASSCODE_HERE'; // <-- Change before deploying
+const BILL_FOLDER_ID = '1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT'; // Synchronised Google Drive parent folder
+const BILL_FOLDER_NAME = 'Sastha Medistek - Inward Bills (PDF & Images)';
+const BILL_COL_NAME = 'Bill File (PDF / Image)';
+
+const SHEET_CONFIG = {
+  'Inward Register':            { headerKey: 'Invoice No', readOnly: false },
+  'Master Inventory':           { headerKey: 'Sr.No',      readOnly: false },
+  'Outward Issue Log':          { headerKey: 'Issue ID',   readOnly: false },
+  'Approved Vendor List (AVL)': { headerKey: 'Vendor ID',  readOnly: false },
+  'Stock Summary & ROP':        { headerKey: 'Item Code',  readOnly: true  },
+  'Document Log':               { headerKey: 'Doc No.',    readOnly: false },
+  'Products Catalog':           { headerKey: 'Product ID', readOnly: false },
+  'Service Log':                { headerKey: 'Report No.', readOnly: false }
+};
+
+const AUTO_CREATE_HEADERS = {
+  'Service Log': [
+    'Report No.', 'Visit Date', 'Visit Type', 'Institute Name', 'Location',
+    'Contact Person', 'Contact Number', 'Equipment Model', 'Serial No.',
+    'Work Date', 'Engineer Name', 'Work Done / Observations', 'Parts Replaced',
+    'Status After Work', 'Customer Rep', 'Saved At'
+  ],
+  'Document Log': [
+    'Doc No.', 'Doc Type', 'Doc Date', 'Party / Customer Name', 'Party GSTIN',
+    'Party Contact', 'Ref No.', 'Purpose', 'Vehicle / Dispatch Info', 'Items Summary',
+    'Total Qty', 'Taxable Value', 'GST Amount', 'Grand Total', 'Due / Return Date',
+    'Status', 'Return Date', 'Remarks / Terms'
+  ],
+  'Products Catalog': [
+    'Product ID', 'Product Name', 'Category', 'Power Rating', 'kV Range',
+    'mA Range', 'Focal Spot', 'UI / Console', 'Key Features', 'Applications',
+    'Full Specs', 'HSN Code', 'GST Rate', 'Unit Price', 'Status'
+  ]
+};
+
+function out(o) {
+  return ContentService
+    .createTextOutput(JSON.stringify(o))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Sastha Medistek Automation')
+    .addItem('1. Create GRNs for All Existing Inward Items', 'generateAllExistingGRNs')
+    .addItem('2. Promote Approved Inward Items to Master Stock', 'promoteApprovedInwardToMaster')
+    .addItem('3. Generate Traceability Barcodes & Sync Tabs', 'syncBarcodesAndTabs')
+    .addItem('4. Sync Drive Folder Bills to Inward Register', 'syncDriveBillsToInwardMenu')
+    .addItem('5. Run Full Automation (GRNs + Master + Barcodes + AVL + Drive)', 'runFullTraceabilityAutomation')
+    .addSeparator()
+    .addItem('Ensure "Bill File (PDF / Image)" Column', 'ensureBillFileColumnAction')
+    .addItem('Install / Verify Auto Trigger', 'installAutomationTrigger')
+    .addToUi();
+}
+
+function getBillFolder_() {
+  if (BILL_FOLDER_ID) {
+    try {
+      return DriveApp.getFolderById(BILL_FOLDER_ID);
+    } catch (e) {}
+  }
+  const folders = DriveApp.getFoldersByName(BILL_FOLDER_NAME);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(BILL_FOLDER_NAME);
+}
+
+function findTableStart(sh, headerKey) {
+  const maxR = Math.min(15, sh.getLastRow());
+  const maxC = Math.min(10, sh.getLastColumn());
+  if (maxR < 1 || maxC < 1) return { row: 1, col: 1 };
+  const grid = sh.getRange(1, 1, maxR, maxC).getDisplayValues();
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[r].length; c++) {
+      if (String(grid[r][c]).trim() === headerKey) {
+        return { row: r + 1, col: c + 1 };
+      }
+    }
+  }
+  return { row: 1, col: 1 };
+}
+
+function ensureAutoSheet(ss, sheetName) {
+  const headers = AUTO_CREATE_HEADERS[sheetName];
+  if (!headers) return null;
+  let sh = ss.getSheetByName(sheetName);
+  if (!sh) {
+    sh = ss.insertSheet(sheetName);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  } else if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  }
+  return sh;
+}
+
+function getSheetTable(ss, sheetName) {
+  const cfg = SHEET_CONFIG[sheetName];
+  if (!cfg) throw 'Unknown sheet: ' + sheetName;
+  let sh = ss.getSheetByName(sheetName);
+  if (!sh && AUTO_CREATE_HEADERS[sheetName]) {
+    sh = ensureAutoSheet(ss, sheetName);
+  }
+  if (!sh) throw 'Sheet tab not found: ' + sheetName;
+  const start = findTableStart(sh, cfg.headerKey);
+  const lastRow = sh.getLastRow();
+  const lastCol = sh.getLastColumn();
+  const numCols = Math.max(1, lastCol - start.col + 1);
+  const headers = sh.getRange(start.row, start.col, 1, numCols).getDisplayValues()[0]
+    .map(function (h) { return String(h || '').trim(); });
+  while (headers.length > 0 && !headers[headers.length - 1]) headers.pop();
+  const numRows = Math.max(0, lastRow - start.row);
+  const rows = numRows > 0
+    ? sh.getRange(start.row + 1, start.col, numRows, headers.length).getDisplayValues()
+    : [];
+  return { sh: sh, cfg: cfg, headerRow: start.row, colStart: start.col, headers: headers, rows: rows };
+}
+
+function colIndexMap(headers) {
+  const map = {};
+  headers.forEach(function (h, i) { map[String(h || '').trim()] = i; });
+  return map;
+}
+
+function isTotalRow(row, firstColVal) {
+  return /^total$/i.test(String(firstColVal || row[0] || '').trim());
+}
+
+function isBlankRow(row) {
+  return !row.some(function (c) { return String(c || '').trim() !== ''; });
+}
+
+function cleanText(s) {
+  return String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function cleanCodeToken(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+}
+
+function parseDateSafe(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s === '-') return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    let yr = Number(m[3]);
+    if (yr < 100) yr += 2000;
+    return new Date(yr, Number(m[2]) - 1, Number(m[1]));
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatIsoDate(d) {
+  if (!d) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function getFiscalYearCode(dateStr) {
+  const d = parseDateSafe(dateStr) || new Date();
+  const month = d.getMonth() + 1;
+  const startYear = month >= 4 ? d.getFullYear() : d.getFullYear() - 1;
+  const endYear = startYear + 1;
+  return String(startYear).slice(-2) + '-' + String(endYear).slice(-2);
+}
+
+function makeVendorKey(vendorName) {
+  return cleanCodeToken(vendorName).slice(0, 8) || 'VENDOR';
+}
+
+function makeLineKey(vendorKey, dateStr, amountStr, desc) {
+  const d = parseDateSafe(dateStr);
+  const ymd = d ? formatIsoDate(d).replace(/-/g, '') : '00000000';
+  const amtNum = parseFloat(String(amountStr || '0').replace(/[^0-9.-]/g, '')) || 0;
+  const cleanDesc = cleanCodeToken(desc).slice(0, 20);
+  return [vendorKey, ymd, amtNum.toFixed(2), cleanDesc].join('|');
+}
+
+function purposePrefix(purpose) {
+  const p = String(purpose || '').toLowerCase();
+  if (p.indexOf('stock') >= 0) return 'STK';
+  if (p.indexOf('tool') >= 0) return 'TLS';
+  if (p.indexOf('mfg') >= 0 || p.indexOf('equipment') >= 0) return 'MFG';
+  if (p.indexOf('infra') >= 0) return 'INF';
+  if (p.indexOf('transport') >= 0) return 'TRN';
+  if (p.indexOf('office') >= 0) return 'OFC';
+  return 'MAT';
+}
+
+function isExpensePurpose(purpose) {
+  const p = String(purpose || '').toLowerCase();
+  return p.indexOf('transport') >= 0 || p.indexOf('office') >= 0 || p.indexOf('infra') >= 0;
+}
+
+function ensureColumn(sh, headerRow, colStart, headers, colName) {
+  const idx = headers.indexOf(colName);
+  if (idx >= 0) return idx;
+  const newCol = colStart + headers.length;
+  sh.getRange(headerRow, newCol).setValue(colName);
+  headers.push(colName);
+  return headers.length - 1;
+}
+
+function ensureBillFileColumnAction() {
+  const ss = SpreadsheetApp.getActive();
+  const tbl = getSheetTable(ss, 'Inward Register');
+  ensureColumn(tbl.sh, tbl.headerRow, tbl.colStart, tbl.headers, BILL_COL_NAME);
+  SpreadsheetApp.getUi().alert('Verified column "' + BILL_COL_NAME + '" on Inward Register.');
+}
+
+function generateAllExistingGRNs() {
+  const ss = SpreadsheetApp.getActive();
+  const inw = getSheetTable(ss, 'Inward Register');
+  ensureColumn(inw.sh, inw.headerRow, inw.colStart, inw.headers, BILL_COL_NAME);
+  const idx = colIndexMap(inw.headers);
+
+  const avlByGstin = {};
+  const avlByName = {};
+  try {
+    const avl = getSheetTable(ss, 'Approved Vendor List (AVL)');
+    const aIdx = colIndexMap(avl.headers);
+    avl.rows.forEach(function (r) {
+      if (isBlankRow(r) || isTotalRow(r)) return;
+      const status = String(r[aIdx['AVL Status']] || '').trim();
+      const gstin = String(r[aIdx['Vendor GSTIN']] || '').trim().toUpperCase();
+      const name = cleanText(r[aIdx['Vendor Name']]);
+      if (gstin && gstin !== '-') avlByGstin[gstin] = status;
+      if (name) avlByName[name] = status;
+    });
+  } catch (e) {}
+
+  const masterByName = {};
+  const usedItemCodes = {};
+  try {
+    const mst = getSheetTable(ss, 'Master Inventory');
+    const mIdx = colIndexMap(mst.headers);
+    mst.rows.forEach(function (r) {
+      if (isBlankRow(r) || isTotalRow(r)) return;
+      const code = String(r[mIdx['Item Code']] || '').trim();
+      const name = cleanText(r[mIdx['Item Name']]);
+      if (code && code !== '-') usedItemCodes[code] = true;
+      if (name && code && code !== '-') masterByName[name] = code;
+    });
+  } catch (e) {}
+
+  const fyMax = {};
+  const billToGrn = {};
+  const prefixMax = { STK: 0, TLS: 0, MFG: 0, INF: 0, TRN: 0, OFC: 0, MAT: 0 };
+
+  inw.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const grn = String(r[idx['GRN No.']] || '').trim();
+    const ic = String(r[idx['Item Code']] || '').trim();
+    if (ic && ic !== '-') {
+      usedItemCodes[ic] = true;
+      const pm = ic.match(/^([A-Z]{3})-(\d+)$/);
+      if (pm && prefixMax[pm[1]] !== undefined) {
+        prefixMax[pm[1]] = Math.max(prefixMax[pm[1]], Number(pm[2]));
+      }
+    }
+    if (grn && grn !== '-') {
+      const m = grn.match(/^GRN\/(\d{2}-\d{2})\/(\d+)$/i);
+      if (m) {
+        fyMax[m[1]] = Math.max(fyMax[m[1]] || 0, Number(m[2]));
+      }
+      const inv = cleanText(r[idx['Invoice No']]);
+      const vnd = cleanText(r[idx['Vendor Name']]);
+      const dt = String(r[idx['Invoice Date']] || '').trim();
+      const fy = getFiscalYearCode(dt);
+      const bKey = (inv && inv !== 'memo') ? (fy + '|' + inv + '|' + vnd + '|' + dt) : (fy + '|MEMO|' + vnd + '|' + dt);
+      if (!billToGrn[bKey]) billToGrn[bKey] = grn;
+    }
+  });
+
+  const rowEntries = [];
+  for (let i = 0; i < inw.rows.length; i++) {
+    const r = inw.rows[i];
+    if (isBlankRow(r) || isTotalRow(r)) continue;
+    const d = parseDateSafe(r[idx['Invoice Date']]);
+    rowEntries.push({
+      i: i,
+      sheetRow: inw.headerRow + 1 + i,
+      dateMs: d ? d.getTime() : 9999999999999
+    });
+  }
+  rowEntries.sort(function (a, b) { return a.dateMs - b.dateMs || a.i - b.i; });
+
+  let updatedCount = 0;
+  const descToCode = {};
+
+  rowEntries.forEach(function (entry) {
+    const r = inw.rows[entry.i].slice();
+    while (r.length < inw.headers.length) r.push('');
+
+    const invRaw = String(r[idx['Invoice No']] || '').trim();
+    const dtRaw = String(r[idx['Invoice Date']] || '').trim();
+    const vndRaw = String(r[idx['Vendor Name']] || '').trim();
+    const gstinRaw = String(r[idx['Vendor GSTIN']] || '').trim().toUpperCase();
+    const descRaw = String(r[idx['Item Description']] || '').trim();
+    const purpose = String(r[idx['Bill purpose']] || '').trim();
+
+    if (!invRaw && !vndRaw && !descRaw) return;
+
+    const fy = getFiscalYearCode(dtRaw);
+    const invClean = cleanText(invRaw);
+    const vndClean = cleanText(vndRaw);
+    const bKey = (invClean && invRaw !== '-') ? (fy + '|' + invClean + '|' + vndClean + '|' + dtRaw) : (fy + '|MEMO|' + vndClean + '|' + dtRaw);
+
+    let changed = false;
+
+    if (idx['GRN No.'] >= 0 && (!r[idx['GRN No.']] || r[idx['GRN No.']].trim() === '-')) {
+      if (!billToGrn[bKey]) {
+        fyMax[fy] = (fyMax[fy] || 0) + 1;
+        billToGrn[bKey] = 'GRN/' + fy + '/' + String(fyMax[fy]).padStart(3, '0');
+      }
+      r[idx['GRN No.']] = billToGrn[bKey];
+      changed = true;
+    }
+
+    if (idx['Receipt Date'] >= 0 && (!r[idx['Receipt Date']] || r[idx['Receipt Date']].trim() === '-')) {
+      const parsed = parseDateSafe(dtRaw);
+      r[idx['Receipt Date']] = parsed ? formatIsoDate(parsed) : formatIsoDate(new Date());
+      changed = true;
+    }
+
+    if (idx['Item Code'] >= 0 && (!r[idx['Item Code']] || r[idx['Item Code']].trim() === '-')) {
+      const normDesc = cleanText(descRaw);
+      let code = masterByName[normDesc] || descToCode[normDesc];
+      if (!code) {
+        const pref = purposePrefix(purpose);
+        do {
+          prefixMax[pref] = (prefixMax[pref] || 0) + 1;
+          code = pref + '-' + String(prefixMax[pref]).padStart(3, '0');
+        } while (usedItemCodes[code]);
+        usedItemCodes[code] = true;
+        if (normDesc) descToCode[normDesc] = code;
+      }
+      r[idx['Item Code']] = code;
+      changed = true;
+    }
+
+    if (idx['AVL Verified'] >= 0 && (!r[idx['AVL Verified']] || r[idx['AVL Verified']].trim() === '-')) {
+      const avlStatus = (gstinRaw && avlByGstin[gstinRaw]) || avlByName[vndClean] || '';
+      if (/^(approved|conditional)$/i.test(avlStatus)) {
+        r[idx['AVL Verified']] = 'Yes';
+      } else if (isExpensePurpose(purpose)) {
+        r[idx['AVL Verified']] = 'N/A';
+      } else {
+        r[idx['AVL Verified']] = 'No';
+      }
+      changed = true;
+    }
+
+    if (idx['COA / MTC Verified'] >= 0 && (!r[idx['COA / MTC Verified']] || r[idx['COA / MTC Verified']].trim() === '-')) {
+      if (isExpensePurpose(purpose)) {
+        r[idx['COA / MTC Verified']] = 'N/A';
+        changed = true;
+      }
+    }
+
+    if (idx['IQC Status'] >= 0 && (!r[idx['IQC Status']] || r[idx['IQC Status']].trim() === '-')) {
+      r[idx['IQC Status']] = isExpensePurpose(purpose) ? 'Approved' : 'Pending IQC';
+      changed = true;
+    }
+
+    if (idx['Vendor Key'] >= 0 && !String(r[idx['Vendor Key']] || '').trim()) {
+      r[idx['Vendor Key']] = makeVendorKey(vndRaw);
+      changed = true;
+    }
+
+    if (idx['Line Key'] >= 0 && !String(r[idx['Line Key']] || '').trim()) {
+      const vk = r[idx['Vendor Key']] || makeVendorKey(vndRaw);
+      const valAmt = r[idx['Taxable Value']] || r[idx['Total Amount']] || '0';
+      r[idx['Line Key']] = makeLineKey(vk, dtRaw, valAmt, descRaw);
+      changed = true;
+    }
+
+    if (changed) {
+      inw.rows[entry.i] = r;
+      inw.sh.getRange(entry.sheetRow, inw.colStart, 1, r.length).setValues([r]);
+      updatedCount++;
+    }
+  });
+
+  return { ok: true, updatedRows: updatedCount, totalGrns: Object.keys(billToGrn).length };
+}
+
+function syncBarcodesAndTabs() {
+  const ss = SpreadsheetApp.getActive();
+  const inw = getSheetTable(ss, 'Inward Register');
+  const mst = getSheetTable(ss, 'Master Inventory');
+  const outLog = getSheetTable(ss, 'Outward Issue Log');
+  const avl = getSheetTable(ss, 'Approved Vendor List (AVL)');
+
+  const iIdx = colIndexMap(inw.headers);
+  const mIdx = colIndexMap(mst.headers);
+  const oIdx = colIndexMap(outLog.headers);
+  const aIdx = colIndexMap(avl.headers);
+
+  // Aggregate outward issues: prefer exact Stock Code matches; fallback to Item Code only when Stock Code is omitted
+  const issuedByStock = {};
+  const issuedUnscopedByItem = {};
+  const lastWoByStock = {};
+  const lastWoByItem = {};
+  let nextIssueSeq = 1;
+  outLog.rows.forEach(function (r, idxRow) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const issId = String(r[oIdx['Issue ID']] || '').trim();
+    if (!issId && (r[oIdx['Item Code']] || r[oIdx['Item Name']])) {
+      const fy = getFiscalYearCode(r[oIdx['Issue Date']]);
+      const genId = 'ISS/' + fy + '/' + String(nextIssueSeq++).padStart(3, '0');
+      outLog.sh.getRange(outLog.headerRow + 1 + idxRow, outLog.colStart + oIdx['Issue ID']).setValue(genId);
+    } else if (issId) {
+      const m = issId.match(/(\d+)$/);
+      if (m) nextIssueSeq = Math.max(nextIssueSeq, Number(m[1]) + 1);
+    }
+    const qty = parseFloat(String(r[oIdx['Qty Issued']] || '0').replace(/[^0-9.-]/g, '')) || 0;
+    const ic = String(r[oIdx['Item Code']] || '').trim().toUpperCase();
+    const sc = String(r[oIdx['Stock Code / Internal Batch']] || '').trim().toUpperCase();
+    const wo = String(r[oIdx['Work Order / Device Serial No.']] || '').trim();
+    if (sc && sc !== '-') {
+      issuedByStock[sc] = (issuedByStock[sc] || 0) + qty;
+      if (wo) lastWoByStock[sc] = wo;
+    } else if (ic && ic !== '-') {
+      issuedUnscopedByItem[ic] = (issuedUnscopedByItem[ic] || 0) + qty;
+    }
+    if (ic && ic !== '-' && wo) {
+      lastWoByItem[ic] = wo;
+    }
+  });
+
+  const masterCountByItem = {};
+  mst.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const ic = String(r[mIdx['Item Code']] || '').trim().toUpperCase();
+    if (ic && ic !== '-') masterCountByItem[ic] = (masterCountByItem[ic] || 0) + 1;
+  });
+
+  const grnByCode = {};
+  const grnByDesc = {};
+  inw.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const grn = String(r[iIdx['GRN No.']] || '').trim();
+    const ic = String(r[iIdx['Item Code']] || '').trim().toUpperCase();
+    const desc = cleanText(r[iIdx['Item Description']]);
+    if (grn && grn !== '-') {
+      if (ic && ic !== '-') grnByCode[ic] = grn;
+      if (desc) grnByDesc[desc] = grn;
+    }
+  });
+
+  const usedBarcodes = {};
+  let maxSr = 0;
+  mst.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const sr = parseInt(String(r[mIdx['Sr.No']] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    if (sr > maxSr) maxSr = sr;
+    const bc = String(r[mIdx['Bar Code']] || '').trim().toUpperCase();
+    if (bc && bc !== '-') usedBarcodes[bc] = true;
+  });
+
+  let updatedBarcodes = 0;
+  const allocatedUnscoped = {};
+  mst.rows.forEach(function (r, idxRow) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const itemName = String(r[mIdx['Item Name']] || '').trim();
+    const itemCode = String(r[mIdx['Item Code']] || '').trim();
+    if (!itemName && !itemCode) return;
+
+    const rowCopy = r.slice();
+    while (rowCopy.length < mst.headers.length) rowCopy.push('');
+    let changed = false;
+
+    let sr = parseInt(String(rowCopy[mIdx['Sr.No']] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    if (!sr && mIdx['Sr.No'] >= 0) {
+      sr = ++maxSr;
+      rowCopy[mIdx['Sr.No']] = String(sr);
+      changed = true;
+    }
+
+    const srPad = String(sr || idxRow + 1).padStart(4, '0');
+    const icToken = cleanCodeToken(itemCode || ('ITEM' + srPad));
+
+    if (mIdx['Stock Code'] >= 0 && (!rowCopy[mIdx['Stock Code']] || rowCopy[mIdx['Stock Code']].trim() === '-')) {
+      rowCopy[mIdx['Stock Code']] = 'SMD/' + (itemCode || icToken) + '/' + srPad;
+      changed = true;
+    }
+
+    if (mIdx['Bar Code'] >= 0 && (!rowCopy[mIdx['Bar Code']] || rowCopy[mIdx['Bar Code']].trim() === '-')) {
+      let candidate = 'SMD-' + icToken.slice(0, 12) + '-' + srPad;
+      let bump = 1;
+      while (usedBarcodes[candidate]) {
+        candidate = 'SMD-' + icToken.slice(0, 10) + '-' + srPad + '-' + (bump++);
+      }
+      usedBarcodes[candidate] = true;
+      rowCopy[mIdx['Bar Code']] = candidate;
+      changed = true;
+      updatedBarcodes++;
+    }
+
+    if (mIdx['GRN Ref'] >= 0 && (!rowCopy[mIdx['GRN Ref']] || rowCopy[mIdx['GRN Ref']].trim() === '-')) {
+      const matchGrn = grnByCode[itemCode.toUpperCase()] || grnByDesc[cleanText(itemName)];
+      if (matchGrn) {
+        rowCopy[mIdx['GRN Ref']] = matchGrn;
+        changed = true;
+      }
+    }
+
+    const scUpper = String(rowCopy[mIdx['Stock Code']] || '').trim().toUpperCase();
+    const icUpper = String(rowCopy[mIdx['Item Code']] || '').trim().toUpperCase();
+    let issued = issuedByStock[scUpper] || 0;
+    if (!issued && issuedUnscopedByItem[icUpper] > 0 && !allocatedUnscoped[icUpper]) {
+      issued = issuedUnscopedByItem[icUpper];
+      allocatedUnscoped[icUpper] = true;
+    }
+
+    if (mIdx['Outward'] >= 0 && mIdx['Inward'] >= 0) {
+      const hasAnyOutwardLog = outLog.rows.some(function (or) { return !isBlankRow(or) && !isTotalRow(or); });
+      const inwardVal = parseFloat(String(rowCopy[mIdx['Inward']] || '0').replace(/[^0-9.-]/g, '')) || 0;
+      const existingOut = parseFloat(String(rowCopy[mIdx['Outward']] || '0').replace(/[^0-9.-]/g, '')) || 0;
+      if (issued > 0 || (hasAnyOutwardLog && existingOut > 0 && !issuedByStock[scUpper] && !issuedUnscopedByItem[icUpper])) {
+        const availVal = Math.max(0, inwardVal - issued);
+        if (String(rowCopy[mIdx['Outward']]) !== String(issued)) {
+          rowCopy[mIdx['Outward']] = String(issued);
+          changed = true;
+        }
+        if (mIdx['Available Stock'] >= 0 && String(rowCopy[mIdx['Available Stock']]) !== String(availVal)) {
+          rowCopy[mIdx['Available Stock']] = String(availVal);
+          changed = true;
+        }
+        if (mIdx['Stock Status'] >= 0) {
+          const nextSt = availVal > 0 ? 'IN' : 'OUT';
+          if (rowCopy[mIdx['Stock Status']] !== nextSt) {
+            rowCopy[mIdx['Stock Status']] = nextSt;
+            changed = true;
+          }
+        }
+        const matchedWo = lastWoByStock[scUpper] || (masterCountByItem[icUpper] === 1 ? lastWoByItem[icUpper] : '');
+        if (mIdx['Issued To (WO / Device S/N)'] >= 0 && matchedWo && !String(rowCopy[mIdx['Issued To (WO / Device S/N)']] || '').trim()) {
+          rowCopy[mIdx['Issued To (WO / Device S/N)']] = matchedWo;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      mst.sh.getRange(mst.headerRow + 1 + idxRow, mst.colStart, 1, rowCopy.length).setValues([rowCopy]);
+    }
+  });
+
+  const existingAvlNames = {};
+  let maxVendorId = 0;
+  let lastAvlDataIdx = -1;
+  let avlTotalRow = -1;
+  avl.rows.forEach(function (r, idxRow) {
+    if (isBlankRow(r)) return;
+    if (isTotalRow(r)) {
+      if (avlTotalRow < 0) avlTotalRow = avl.headerRow + 1 + idxRow;
+      return;
+    }
+    lastAvlDataIdx = idxRow;
+    const vid = String(r[aIdx['Vendor ID']] || '').trim();
+    const vm = vid.match(/(\d+)$/);
+    if (vm) maxVendorId = Math.max(maxVendorId, Number(vm[1]));
+    const nm = cleanText(r[aIdx['Vendor Name']]);
+    if (nm) existingAvlNames[nm] = true;
+  });
+
+  let addedVendors = 0;
+  const newVendorRows = [];
+  inw.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const purpose = String(r[iIdx['Bill purpose']] || '').trim();
+    if (isExpensePurpose(purpose)) return;
+    const name = String(r[iIdx['Vendor Name']] || '').trim();
+    const norm = cleanText(name);
+    if (!norm || existingAvlNames[norm]) return;
+    existingAvlNames[norm] = true;
+    const vid = 'AVL-' + String(++maxVendorId).padStart(3, '0');
+    const row = avl.headers.map(function () { return ''; });
+    if (aIdx['Vendor ID'] >= 0) row[aIdx['Vendor ID']] = vid;
+    if (aIdx['Vendor Name'] >= 0) row[aIdx['Vendor Name']] = name;
+    if (aIdx['Vendor GSTIN'] >= 0) row[aIdx['Vendor GSTIN']] = r[iIdx['Vendor GSTIN']] || '-';
+    if (aIdx['Contact Details'] >= 0) row[aIdx['Contact Details']] = r[iIdx['Vendor Contact']] || '-';
+    if (aIdx['Location'] >= 0) row[aIdx['Location']] = r[iIdx['Vendor Location']] || '-';
+    if (aIdx['Supplied Category / Scope'] >= 0) row[aIdx['Supplied Category / Scope']] = purpose || 'Stock';
+    if (aIdx['Supplier Criticality'] >= 0) row[aIdx['Supplier Criticality']] = purpose === 'Stock' ? 'Major' : 'Minor';
+    if (aIdx['AVL Status'] >= 0) row[aIdx['AVL Status']] = 'Pending Review';
+    if (aIdx['Remarks'] >= 0) row[aIdx['Remarks']] = 'Auto-added from Inward Register';
+    newVendorRows.push(row);
+    addedVendors++;
+  });
+
+  if (newVendorRows.length > 0) {
+    const startR = avlTotalRow > 0 ? avlTotalRow : (avl.headerRow + 1 + (lastAvlDataIdx + 1));
+    if (avlTotalRow > 0) {
+      avl.sh.insertRowsBefore(avlTotalRow, newVendorRows.length);
+    }
+    avl.sh.getRange(startR, avl.colStart, newVendorRows.length, avl.headers.length).setValues(newVendorRows);
+  }
+
+  return { ok: true, updatedBarcodes: updatedBarcodes, addedVendors: addedVendors };
+}
+
+function promoteApprovedInwardToMaster() {
+  const ss = SpreadsheetApp.getActive();
+  const inw = getSheetTable(ss, 'Inward Register');
+  const mst = getSheetTable(ss, 'Master Inventory');
+  const iIdx = colIndexMap(inw.headers);
+  const mIdx = colIndexMap(mst.headers);
+
+  const existingKeys = {};
+  const usedBarcodes = {};
+  let maxSr = 0;
+  let lastDataIdx = -1;
+
+  mst.rows.forEach(function (r, idxRow) {
+    if (isBlankRow(r)) return;
+    if (isTotalRow(r)) return;
+    lastDataIdx = idxRow;
+    const sr = parseInt(String(r[mIdx['Sr.No']] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    if (sr > maxSr) maxSr = sr;
+    const grn = String(r[mIdx['GRN Ref']] || '').trim().toUpperCase();
+    const ic = String(r[mIdx['Item Code']] || '').trim().toUpperCase();
+    const bc = String(r[mIdx['Bar Code']] || '').trim().toUpperCase();
+    if (grn && grn !== '-' && ic && ic !== '-') {
+      existingKeys[grn + '|' + ic] = true;
+    }
+    if (bc && bc !== '-') usedBarcodes[bc] = true;
+  });
+
+  const rowsToAdd = [];
+  inw.rows.forEach(function (r) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const purpose = String(r[iIdx['Bill purpose']] || '').trim();
+    if (isExpensePurpose(purpose)) return;
+    const iqc = String(r[iIdx['IQC Status']] || '').trim();
+    if (!/^approved$/i.test(iqc)) return;
+
+    const grn = String(r[iIdx['GRN No.']] || '').trim();
+    const ic = String(r[iIdx['Item Code']] || '').trim();
+    const desc = String(r[iIdx['Item Description']] || '').trim();
+    if (!grn || grn === '-' || !ic || ic === '-' || !desc) return;
+
+    const key = grn.toUpperCase() + '|' + ic.toUpperCase();
+    if (existingKeys[key]) return;
+    existingKeys[key] = true;
+
+    const sr = ++maxSr;
+    const srPad = String(sr).padStart(4, '0');
+    const icToken = cleanCodeToken(ic);
+    const stockCode = 'SMD/' + ic + '/' + srPad;
+    let barCode = 'SMD-' + icToken.slice(0, 12) + '-' + srPad;
+    let bump = 1;
+    while (usedBarcodes[barCode]) {
+      barCode = 'SMD-' + icToken.slice(0, 10) + '-' + srPad + '-' + (bump++);
+    }
+    usedBarcodes[barCode] = true;
+
+    const qtyNum = parseFloat(String(r[iIdx['Quantity']] || '1').replace(/[^0-9.-]/g, '')) || 1;
+    const newRow = mst.headers.map(function () { return ''; });
+    if (mIdx['Sr.No'] >= 0) newRow[mIdx['Sr.No']] = String(sr);
+    if (mIdx['Item Code'] >= 0) newRow[mIdx['Item Code']] = ic;
+    if (mIdx['Item Name'] >= 0) newRow[mIdx['Item Name']] = desc;
+    if (mIdx['Category'] >= 0) newRow[mIdx['Category']] = purpose === 'Tools' ? 'Tools' : 'Components';
+    if (mIdx['HSN / SAC Code'] >= 0) newRow[mIdx['HSN / SAC Code']] = r[iIdx['HSN / SAC']] || '-';
+    if (mIdx['UOM'] >= 0) newRow[mIdx['UOM']] = r[iIdx['Unit']] || 'Nos';
+    if (mIdx['Primary Vendor'] >= 0) newRow[mIdx['Primary Vendor']] = r[iIdx['Vendor Name']] || '-';
+    if (mIdx['Stock Code'] >= 0) newRow[mIdx['Stock Code']] = stockCode;
+    if (mIdx['Bar Code'] >= 0) newRow[mIdx['Bar Code']] = barCode;
+    if (mIdx['Stock Location'] >= 0) newRow[mIdx['Stock Location']] = 'Main Store';
+    if (mIdx['Inward'] >= 0) newRow[mIdx['Inward']] = String(qtyNum);
+    if (mIdx['Outward'] >= 0) newRow[mIdx['Outward']] = '0';
+    if (mIdx['Available Stock'] >= 0) newRow[mIdx['Available Stock']] = String(qtyNum);
+    if (mIdx['Stock Status'] >= 0) newRow[mIdx['Stock Status']] = qtyNum > 0 ? 'IN' : 'OUT';
+    if (mIdx['Working Condition'] >= 0) newRow[mIdx['Working Condition']] = 'Working';
+    if (mIdx['GRN Ref'] >= 0) newRow[mIdx['GRN Ref']] = grn;
+    if (mIdx['Supplier Batch / Serial No.'] >= 0) newRow[mIdx['Supplier Batch / Serial No.']] = r[iIdx['Supplier Batch / Serial No.']] || '-';
+    if (mIdx['Drawing / FW Rev'] >= 0) newRow[mIdx['Drawing / FW Rev']] = r[iIdx['Drawing / Spec Rev']] || '-';
+    if (mIdx['QA Release Status'] >= 0) newRow[mIdx['QA Release Status']] = 'Released';
+    if (mIdx['Expiry / Cal Due Date'] >= 0) newRow[mIdx['Expiry / Cal Due Date']] = r[iIdx['Expiry / Cal Due Date']] || '';
+    if (mIdx['Remarks'] >= 0) newRow[mIdx['Remarks']] = 'Auto-promoted from Inward ' + grn;
+    rowsToAdd.push(newRow);
+  });
+
+  if (rowsToAdd.length > 0) {
+    let totalSheetRow = -1;
+    for (let k = 0; k < mst.rows.length; k++) {
+      if (isTotalRow(mst.rows[k])) {
+        totalSheetRow = mst.headerRow + 1 + k;
+        break;
+      }
+    }
+    const startR = totalSheetRow > 0 ? totalSheetRow : (mst.headerRow + 1 + (lastDataIdx + 1));
+    if (totalSheetRow > 0) {
+      mst.sh.insertRowsBefore(totalSheetRow, rowsToAdd.length);
+    }
+    mst.sh.getRange(startR, mst.colStart, rowsToAdd.length, mst.headers.length).setValues(rowsToAdd);
+  }
+
+  return { ok: true, promotedCount: rowsToAdd.length };
+}
+
+function collectDriveBillFiles_(folder, depth, visited, list) {
+  const fId = folder.getId();
+  if (visited[fId] || depth > 2) return;
+  visited[fId] = true;
+
+  const files = folder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    const mime = String(f.getMimeType() || '').toLowerCase();
+    const name = String(f.getName() || '');
+    if (/pdf|^image\//.test(mime) || /\.(pdf|png|jpe?g|webp)$/i.test(name)) {
+      list.push({
+        id: f.getId(),
+        name: name,
+        cleanName: cleanCodeToken(name),
+        url: 'https://drive.google.com/file/d/' + f.getId() + '/view'
+      });
+    }
+  }
+
+  const subs = folder.getFolders();
+  while (subs.hasNext()) {
+    collectDriveBillFiles_(subs.next(), depth + 1, visited, list);
+  }
+}
+
+function syncDriveBillsToInward() {
+  const ss = SpreadsheetApp.getActive();
+  const inw = getSheetTable(ss, 'Inward Register');
+  const billColIdx = ensureColumn(inw.sh, inw.headerRow, inw.colStart, inw.headers, BILL_COL_NAME);
+  const idx = colIndexMap(inw.headers);
+
+  const root = getBillFolder_();
+  const driveFiles = [];
+  collectDriveBillFiles_(root, 0, {}, driveFiles);
+  if (driveFiles.length === 0) {
+    return { ok: true, scannedFiles: 0, linkedRows: 0, folderId: root.getId() };
+  }
+
+  let linkedRows = 0;
+  inw.rows.forEach(function (r, rowIdx) {
+    if (isBlankRow(r) || isTotalRow(r)) return;
+    const existing = String(r[billColIdx] || '').trim();
+    if (existing && existing !== '-') return;
+
+    const grnTok = cleanCodeToken(r[idx['GRN No.']] || '');
+    const invRaw = String(r[idx['Invoice No']] || '').trim();
+    const invTok = cleanCodeToken(invRaw);
+
+    let match = null;
+    if (grnTok.length >= 6) {
+      match = driveFiles.find(function (f) { return f.cleanName.indexOf(grnTok) >= 0; }) || null;
+    }
+    if (!match && invTok.length >= 4 && !/^(memo|bill|est\d*)$/i.test(invTok)) {
+      match = driveFiles.find(function (f) { return f.cleanName.indexOf(invTok) >= 0; }) || null;
+    }
+
+    if (match) {
+      inw.sh.getRange(inw.headerRow + 1 + rowIdx, inw.colStart + billColIdx).setValue(match.url);
+      linkedRows++;
+    }
+  });
+
+  return { ok: true, scannedFiles: driveFiles.length, linkedRows: linkedRows, folderId: root.getId() };
+}
+
+function syncDriveBillsToInwardMenu() {
+  const res = syncDriveBillsToInward();
+  SpreadsheetApp.getUi().alert(
+    'Drive Bill Sync Complete:\n' +
+    '• Folder ID: ' + res.folderId + '\n' +
+    '• PDF / Image files scanned: ' + res.scannedFiles + '\n' +
+    '• Inward rows linked: ' + res.linkedRows
+  );
+}
+
+function runFullTraceabilityAutomation() {
+  const grnRes = generateAllExistingGRNs();
+  const promRes = promoteApprovedInwardToMaster();
+  const barRes = syncBarcodesAndTabs();
+  let driveRes = { scannedFiles: 0, linkedRows: 0 };
+  try { driveRes = syncDriveBillsToInward(); } catch (e) {}
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Automation Complete:\n' +
+      '• GRNs updated on ' + grnRes.updatedRows + ' inward rows (' + grnRes.totalGrns + ' unique bills)\n' +
+      '• Promoted to Master Inventory: ' + promRes.promotedCount + ' approved items\n' +
+      '• Barcodes generated on ' + barRes.updatedBarcodes + ' master items\n' +
+      '• Vendors added to AVL: ' + barRes.addedVendors + '\n' +
+      '• Drive bills linked: ' + driveRes.linkedRows + ' rows'
+    );
+  } catch (e) {}
+  return { ok: true, grn: grnRes, promoted: promRes, barcode: barRes, drive: driveRes };
+}
+
+function installAutomationTrigger() {
+  const ss = SpreadsheetApp.getActive();
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'onSheetEditTrigger') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('onSheetEditTrigger').forSpreadsheet(ss).onEdit().create();
+  SpreadsheetApp.getUi().alert('Automatic cross-tab GRN & Barcode traceability trigger installed!');
+}
+
+function onSheetEditTrigger(e) {
+  if (!e || !e.range) return;
+  const sh = e.range.getSheet();
+  const name = sh.getName();
+  if (!SHEET_CONFIG[name] || SHEET_CONFIG[name].readOnly) return;
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    if (name === 'Inward Register') {
+      generateAllExistingGRNs();
+      promoteApprovedInwardToMaster();
+    } else if (name === 'Master Inventory' || name === 'Outward Issue Log') {
+      syncBarcodesAndTabs();
+    } else if (name === 'Approved Vendor List (AVL)') {
+      const tbl = getSheetTable(e.source || SpreadsheetApp.getActive(), 'Approved Vendor List (AVL)');
+      const aIdx = colIndexMap(tbl.headers);
+      let maxId = 0;
+      tbl.rows.forEach(function (r) {
+        const m = String(r[aIdx['Vendor ID']] || '').match(/(\d+)$/);
+        if (m) maxId = Math.max(maxId, Number(m[1]));
+      });
+      tbl.rows.forEach(function (r, i) {
+        if (!isBlankRow(r) && !isTotalRow(r) && String(r[aIdx['Vendor Name']] || '').trim() && !String(r[aIdx['Vendor ID']] || '').trim()) {
+          tbl.sh.getRange(tbl.headerRow + 1 + i, tbl.colStart + aIdx['Vendor ID']).setValue('AVL-' + String(++maxId).padStart(3, '0'));
+        }
+      });
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveBillToDrive(ss, q) {
+  const tbl = getSheetTable(ss, 'Inward Register');
+  const billColIdx = ensureColumn(tbl.sh, tbl.headerRow, tbl.colStart, tbl.headers, BILL_COL_NAME);
+  const idx = colIndexMap(tbl.headers);
+
+  const folder = getBillFolder_();
+
+  const safeName = String(q.fileName || 'bill.pdf').replace(/[^a-zA-Z0-9._-]+/g, '_');
+  const prefix = String(q.grnNo || q.invoiceNo || (q.row ? ('ROW-' + q.row) : 'BILL')).replace(/[^a-zA-Z0-9._-]+/g, '_');
+  const bytes = Utilities.base64Decode(String(q.base64 || ''));
+  const blob = Utilities.newBlob(bytes, q.mimeType || 'application/pdf', prefix + '_' + safeName);
+  const file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {}
+
+  const fileId = file.getId();
+  const viewUrl = 'https://drive.google.com/file/d/' + fileId + '/view';
+  let linkedRows = 0;
+
+  if (q.row && Number(q.row) > tbl.headerRow) {
+    tbl.sh.getRange(Number(q.row), tbl.colStart + billColIdx).setValue(viewUrl);
+    linkedRows++;
+  }
+
+  // Propagate uploaded bill URL to sibling line items sharing the same GRN No. or Invoice No
+  if (q.linkSiblingRows !== false) {
+    const targetGrn = cleanCodeToken(q.grnNo || '');
+    const targetInv = cleanCodeToken(q.invoiceNo || '');
+    const targetVnd = cleanText(q.vendorName || '');
+    tbl.rows.forEach(function (r, rIdx) {
+      if (isBlankRow(r) || isTotalRow(r)) return;
+      const sheetRow = tbl.headerRow + 1 + rIdx;
+      if (q.row && sheetRow === Number(q.row)) return;
+      const existingBill = String(r[billColIdx] || '').trim();
+      if (existingBill && existingBill !== '-') return;
+
+      const rowGrn = cleanCodeToken(r[idx['GRN No.']] || '');
+      const rowInv = cleanCodeToken(r[idx['Invoice No']] || '');
+      const rowVnd = cleanText(r[idx['Vendor Name']] || '');
+      const matchesGrn = targetGrn && rowGrn && targetGrn === rowGrn;
+      const matchesInv = targetInv && !/^(memo|)$/.test(targetInv) && rowInv === targetInv && (!targetVnd || targetVnd === rowVnd);
+
+      if (matchesGrn || matchesInv) {
+        tbl.sh.getRange(sheetRow, tbl.colStart + billColIdx).setValue(viewUrl);
+        linkedRows++;
+      }
+    });
+  }
+
+  return {
+    ok: true,
+    url: viewUrl,
+    fileId: fileId,
+    fileName: file.getName(),
+    folderId: folder.getId(),
+    folderName: folder.getName(),
+    colName: BILL_COL_NAME,
+    linkedRows: linkedRows
+  };
+}
+
+function doGet(e) {
+  try {
+    const p = (e && e.parameter) ? e.parameter : {};
+    const ss = SpreadsheetApp.getActive();
+    if (p.action === 'list' && p.sheet) {
+      const tbl = getSheetTable(ss, p.sheet);
+      const n = tbl.sh.getLastRow() - tbl.headerRow + 1;
+      const numCols = Math.max(1, tbl.sh.getLastColumn() - tbl.colStart + 1);
+      const values = n > 0 ? tbl.sh.getRange(tbl.headerRow, tbl.colStart, n, numCols).getDisplayValues() : [];
+      return out({ headerRow: tbl.headerRow, values: values });
+    }
+    return out({
+      ok: true,
+      service: 'Sastha Medistek Stock & ISO 13485 API',
+      spreadsheetId: ss.getId(),
+      spreadsheetName: ss.getName(),
+      billFolderId: BILL_FOLDER_ID,
+      sheets: Object.keys(SHEET_CONFIG)
+    });
+  } catch (err) {
+    return out({ error: String(err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    const q = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActive();
+
+    if (q.action === 'status') {
+      return out({
+        ok: true,
+        spreadsheetId: ss.getId(),
+        spreadsheetName: ss.getName(),
+        billFolderId: BILL_FOLDER_ID,
+        sheets: Object.keys(SHEET_CONFIG)
+      });
+    }
+    if (q.action === 'autoGrn') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(generateAllExistingGRNs());
+    }
+    if (q.action === 'promoteInward') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(promoteApprovedInwardToMaster());
+    }
+    if (q.action === 'autoBarcode') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(syncBarcodesAndTabs());
+    }
+    if (q.action === 'syncDriveBills') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(syncDriveBillsToInward());
+    }
+    if (q.action === 'uploadBill') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(saveBillToDrive(ss, q));
+    }
+
+    const cfg = SHEET_CONFIG[q.sheet];
+    if (!cfg) throw 'Unknown sheet: ' + q.sheet;
+
+    let sh = ss.getSheetByName(q.sheet);
+    if (!sh && AUTO_CREATE_HEADERS[q.sheet]) {
+      sh = ensureAutoSheet(ss, q.sheet);
+    }
+    if (!sh) throw 'Sheet tab not found: ' + q.sheet;
+
+    const start = findTableStart(sh, cfg.headerKey);
+    const h = start.row;
+    const c0 = start.col;
+    const numCols = sh.getLastColumn() - c0 + 1;
+
+    if (q.action === 'list') {
+      const n = sh.getLastRow() - h + 1;
+      const values = n > 0 ? sh.getRange(h, c0, n, numCols).getDisplayValues() : [];
+      return out({ headerRow: h, values: values });
+    }
+
+    if (cfg.readOnly) throw 'This tab is formula-driven (read-only).';
+    if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+
+    if (q.action === 'update') {
+      const v = q.values;
+      if (q.row <= h) throw 'Bad row';
+      sh.getRange(q.row, c0, 1, v.length).setValues([v]);
+      return out({ ok: true });
+    }
+
+    if (q.action === 'batchUpdate') {
+      const updates = Array.isArray(q.updates) ? q.updates : [];
+      let applied = 0;
+      updates.forEach(function (u) {
+        if (u && u.row > h && Array.isArray(u.values) && u.values.length > 0) {
+          sh.getRange(u.row, c0, 1, u.values.length).setValues([u.values]);
+          applied++;
+        }
+      });
+      return out({ ok: true, applied: applied });
+    }
+
+    if (q.action === 'append') {
+      const v = q.values;
+      const lastR = sh.getLastRow();
+      let targetRow = lastR + 1;
+      if (lastR > h) {
+        const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
+        for (let i = 0; i < col.length; i++) {
+          if (/^total$/i.test(String(col[i][0]).trim())) {
+            targetRow = h + 1 + i;
+            sh.insertRowBefore(targetRow);
+            break;
+          }
+        }
+      }
+      sh.getRange(targetRow, c0, 1, v.length).setValues([v]);
+      return out({ ok: true, row: targetRow });
+    }
+
+    throw 'Unknown action: ' + q.action;
+  } catch (err) {
+    return out({ error: String(err) });
+  }
+}

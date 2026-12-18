@@ -1,0 +1,124 @@
+{
+  "apiUrl": "https://script.google.com/macros/s/AKfycbwjVSqDN_8e4lYSiHqc9cYpTtTtUNAQLdChUQ3MVWBqh06527VoJpvZUagDsuw-04mVrA/exec",
+  "company": {
+    "name": "Sastha Medistek Devices Private Limited",
+    "shortName": "Sastha Medistek",
+    "brandName": "ArrameX",
+    "tagline": "X-ray Equipment Manufacturer · HF Digital X-Rays",
+    "address": "No: 37, P.No: 135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai, TN - 600068",
+    "phone": "+91 98843 59829 / +91 81242 98960",
+    "email": "info@arramex.in",
+    "website": "www.arramex.in",
+    "gstin": "33ABMCS1572P1ZR",
+    "state": "Tamil Nadu (33)"
+  },
+  "logos": {
+    "companyLogo": "assets/images/smd-logo.svg",
+    "brandLogo": "assets/images/arramex-logo.svg"
+  },
+  "bank": {
+    "bankName": "Indian Bank",
+    "branch": "Manali (Current Account)",
+    "accountNumber": "7708371096",
+    "accountName": "Sastha Medistek Devices Private Limited",
+    "ifsc": "IDIB000M061"
+  },
+  "signatory": {
+    "name": "M. Vel Murugan",
+    "designation": "Managing Director",
+    "phone": "+91 98843 59829"
+  },
+  "documentTypes": [
+    {
+      "id": "QUO",
+      "label": "Quotation",
+      "prefix": "SMD/QUO/26-27/",
+      "taxDefault": "auto",
+      "statusDefault": "Open / Active",
+      "showPrices": true,
+      "showBank": true,
+      "partyTitle": "Customer Details",
+      "ref1": "Enquiry Ref",
+      "ref2": "Valid Until (30 Days)",
+      "terms": "• Delivery: 2–4 weeks from receipt of firm Purchase Order & advance.\n• Payment: 50% advance with PO, 50% prior to dispatch / installation.\n• Warranty: 1 Year standard warranty against manufacturing defects.\n• QA & AERB certification process included as per applicable norms.\n• Validity: This quotation is valid for 30 days from date of issue."
+    },
+    {
+      "id": "PI",
+      "label": "Proforma Invoice (PI)",
+      "prefix": "SMD/PI/26-27/",
+      "taxDefault": "auto",
+      "statusDefault": "Open / Active",
+      "showPrices": true,
+      "showBank": true,
+      "partyTitle": "Customer / Billing Details",
+      "ref1": "Customer PO / Ref",
+      "ref2": "Payment Due Date",
+      "terms": "• Please release payment to our Indian Bank account quoting this PI Number.\n• Dispatch will be scheduled immediately upon payment confirmation.\n• Taxes & duties as applicable at the time of invoicing.\n• All disputes subject to Chennai jurisdiction only."
+    },
+    {
+      "id": "INV",
+      "label": "Tax Invoice (GST)",
+      "prefix": "SMD/INV/26-27-",
+      "taxDefault": "auto",
+      "statusDefault": "Open / Active",
+      "showPrices": true,
+      "showBank": true,
+      "partyTitle": "Customer Details",
+      "ref1": "Buyer PO No.",
+      "ref2": "Due Date",
+      "terms": "• Certified that particulars given above are true and correct.\n• Warranty: 1 Year standard warranty from date of installation.\n• Goods once sold will not be taken back except under warranty terms.\n• All disputes subject to Chennai jurisdiction only."
+    },
+    {
+      "id": "PO",
+      "label": "Purchase Order (PO)",
+      "prefix": "SMD/PO/26-27/",
+      "taxDefault": "auto",
+      "statusDefault": "Open / Active",
+      "showPrices": true,
+      "showBank": true,
+      "partyTitle": "Vendor Details",
+      "ref1": "Vendor QUO Ref",
+      "ref2": "Required Delivery Date",
+      "terms": "• Delivery: Materials should be delivered to our Madhavaram, Chennai factory.\n• Quality & ISO 13485: Supply MTC / COA / Calibration Certificate with shipment.\n• Payment: As per agreed commercial terms upon IQC approval.\n• Quote this PO Number on your Invoice and Delivery Challan."
+    },
+    {
+      "id": "DC",
+      "label": "Delivery Challan (DC)",
+      "prefix": "SMD/DC/26-27/",
+      "taxDefault": "none",
+      "statusDefault": "Open / Active",
+      "showPrices": true,
+      "showBank": false,
+      "partyTitle": "Consignee Details",
+      "ref1": "PO / Order No.",
+      "ref2": "Dispatch Date",
+      "terms": "• Goods dispatched in good working condition after Final QA inspection.\n• Verify Serial / Batch Numbers upon receipt and return one signed copy.\n• Report any transit damage within 24 hours of receipt."
+    },
+    {
+      "id": "RGP",
+      "label": "Returnable Gate Pass (RGP)",
+      "prefix": "SMD/RGP/26-27/",
+      "taxDefault": "none",
+      "statusDefault": "Pending Return (RGP)",
+      "showPrices": false,
+      "showBank": false,
+      "partyTitle": "Issued To / Vendor",
+      "ref1": "Work Order / Job Ref",
+      "ref2": "Expected Return Date",
+      "terms": "• Materials sent on Returnable Basis for job work / calibration / demo.\n• Quote this RGP number on your return Delivery Challan.\n• Not for Sale — No commercial value for GST transfer."
+    },
+    {
+      "id": "NRGP",
+      "label": "Non-Returnable Gate Pass",
+      "prefix": "SMD/NRGP/26-27/",
+      "taxDefault": "none",
+      "statusDefault": "Open / Active",
+      "showPrices": false,
+      "showBank": false,
+      "partyTitle": "Issued To / Party",
+      "ref1": "Approval Ref",
+      "ref2": "Dispatch Date",
+      "terms": "• Authorized Non-Returnable material exit from factory premises.\n• Security gate verification mandatory at exit."
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" fill="none">
+  <rect width="360" height="220" rx="12" fill="#f8fafc"/>
+  <ellipse cx="180" cy="190" rx="110" ry="12" fill="#e2e8f0"/>
+  <!-- Wheeled Base -->
+  <rect x="105" y="148" width="130" height="24" rx="6" fill="#1e293b"/>
+  <rect x="115" y="138" width="110" height="14" rx="4" fill="#334155"/>
+  <circle cx="122" cy="178" r="13" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+  <circle cx="122" cy="178" r="4" fill="#cbd5e1"/>
+  <circle cx="218" cy="178" r="13" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+  <circle cx="218" cy="178" r="4" fill="#cbd5e1"/>
+  <!-- Upright Console & Touchscreen -->
+  <rect x="172" y="72" width="44" height="68" rx="6" fill="#0f4c5c"/>
+  <rect x="178" y="80" width="32" height="24" rx="3" fill="#0ea5e9" fill-opacity="0.25" stroke="#38bdf8" stroke-width="1.5"/>
+  <path d="M184 92h20M184 97h12" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/>
+  <path d="M216 86h16c6 0 10 4 10 10v16" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+  <!-- Column & Articulated Arm -->
+  <rect x="148" y="42" width="16" height="98" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+  <path d="M156 54L98 74" stroke="#0f4c5c" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="156" cy="54" r="7" fill="#0f766e"/>
+  <!-- X-Ray Tube Head & Collimator -->
+  <rect x="74" y="66" width="44" height="26" rx="5" fill="#1e293b"/>
+  <rect x="82" y="92" width="28" height="16" rx="2" fill="#475569"/>
+  <path d="M88 108l-14 54h44l-14-54" fill="#0ea5e9" fill-opacity="0.14"/>
+  <line x1="96" y1="108" x2="96" y2="162" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="18" y="28" fill="#0f4c5c" font-family="system-ui, sans-serif" font-size="11" font-weight="700">ArrameX M · 5kW Mobile HF</text>
+</svg>

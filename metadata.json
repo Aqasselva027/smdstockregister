@@ -1,7 +1,10 @@
 {
-  "name": "Sastha Medistek – Stock & ISO 13485",
+  "name": "SMD – Stock & ISO 13485",
   "description": "Mobile PWA for Sastha Medistek stock register and ISO 13485 tracking with live Google Sheets sync.",
   "requestFramePermissions": [
     "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
 }

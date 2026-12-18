@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 46" fill="none">
+  <rect x="2" y="8" width="30" height="30" rx="7" fill="#0f4c5c"/>
+  <path d="M10 29l7-14 7 14M13 24h8" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="40" y="26" fill="#0f4c5c" font-family="system-ui, sans-serif" font-size="17" font-weight="800">ArrameX</text>
+  <text x="40" y="38" fill="#64748b" font-family="system-ui, sans-serif" font-size="8" font-weight="700" letter-spacing="0.08em">HF DIGITAL X-RAYS</text>
+</svg>

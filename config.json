@@ -1,0 +1,409 @@
+{
+  "apiUrl": "https://script.google.com/macros/s/AKfycbwjVSqDN_8e4lYSiHqc9cYpTtTtUNAQLdChUQ3MVWBqh06527VoJpvZUagDsuw-04mVrA/exec",
+  "driveFolderId": "1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT",
+  "driveFolderUrl": "https://drive.google.com/drive/folders/1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT",
+  "pageSize": 50,
+  "company": {
+    "shortCode": "SM",
+    "brand": "Sastha Medistek",
+    "legalName": "SASTHA MEDISTEK DEVICES PRIVATE LIMITED",
+    "tagline": "Medical Imaging & X-Ray Equipment",
+    "address": "No.37, Pl.No.135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai – 600 060",
+    "subBrand": "ArrameX",
+    "subBrandTagline": "HF Digital X-Rays",
+    "signatory": "Authorized Signatory — M. Vel Murugan, Managing Director — +91 98843 59829"
+  },
+  "extraSheets": {
+    "Service Log": { "headerRow": 1 },
+    "Document Log": { "headerRow": 1 }
+  },
+  "tabs": [
+    {
+      "id": "Inward Register",
+      "short": "Inward",
+      "icon": "inward",
+      "description": "Vendor bills (PDF / image), GRN receipt, item traceability & IQC verification",
+      "headerRow": 2,
+      "readOnly": false,
+      "keyColumns": [
+        "Invoice No",
+        "Invoice Date",
+        "Vendor Name",
+        "Item Description",
+        "Bill purpose",
+        "GRN No.",
+        "Receipt Date",
+        "Item Code",
+        "IQC Status",
+        "Bill File (PDF / Image)"
+      ],
+      "filterColumn": "Bill purpose",
+      "filterOptions": [
+        { "label": "All", "value": "" },
+        { "label": "Stock", "value": "Stock" },
+        { "label": "Equipment Mfg", "value": "Expense for Equipment Mfg" },
+        { "label": "Tools", "value": "Tools" },
+        { "label": "Infrastructure", "value": "Expense for Infrastructure" },
+        { "label": "Office", "value": "Expense for Office" },
+        { "label": "Missing GRN", "value": "__MISSING_GRN__" },
+        { "label": "Missing Bill", "value": "__MISSING_BILL__" }
+      ],
+      "fieldGroups": [
+        {
+          "title": "Bill Document (PDF / Image) & Vendor",
+          "columns": [
+            "Invoice No",
+            "Invoice Date",
+            "Bill purpose",
+            "PO / Order No",
+            "Vendor Name",
+            "Vendor GSTIN",
+            "Vendor Contact",
+            "Vendor Location",
+            "Bill File (PDF / Image)"
+          ]
+        },
+        {
+          "title": "Item, Quantity & Invoice Details",
+          "columns": [
+            "Item Code",
+            "Item Description",
+            "HSN / SAC",
+            "Quantity",
+            "Unit",
+            "Rate",
+            "Taxable Value",
+            "GST Rate",
+            "CGST",
+            "SGST",
+            "IGST",
+            "Transport Charges",
+            "Total Amount"
+          ]
+        },
+        {
+          "title": "ISO 13485 GRN & Incoming QC",
+          "columns": [
+            "GRN No.",
+            "Receipt Date",
+            "Drawing / Spec Rev",
+            "Supplier Batch / Serial No.",
+            "AVL Verified",
+            "COA / MTC Verified",
+            "IQC Status",
+            "IQC Inspector & Date",
+            "Expiry / Cal Due Date"
+          ]
+        },
+        {
+          "title": "System Audit & Duplicate Keys",
+          "columns": [
+            "Vendor Key",
+            "Line Key",
+            "Weak Key",
+            "Duplicate Check",
+            "GSTIN Check",
+            "GST Math Check"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Master Inventory",
+      "short": "Master",
+      "icon": "master",
+      "description": "Serialized assets, rack locations, VED class & QA release status",
+      "headerRow": 2,
+      "readOnly": false,
+      "keyColumns": [
+        "Item Code",
+        "Item Name",
+        "Category",
+        "Stock Code",
+        "Stock Location",
+        "Available Stock",
+        "Min Reorder Level",
+        "Stock Status",
+        "Working Condition"
+      ],
+      "filterColumn": "Stock Status",
+      "filterOptions": [
+        { "label": "All", "value": "" },
+        { "label": "In Stock (IN)", "value": "IN" },
+        { "label": "Issued (OUT)", "value": "OUT" }
+      ],
+      "secondaryFilterColumn": "Category",
+      "fieldGroups": [
+        {
+          "title": "Item Identification",
+          "columns": [
+            "Sr.No",
+            "Item Code",
+            "Item Name",
+            "Category",
+            "HSN / SAC Code",
+            "UOM",
+            "Primary Vendor",
+            "Product Part No",
+            "Stock Code",
+            "Bar Code"
+          ]
+        },
+        {
+          "title": "Stock Level & Location",
+          "columns": [
+            "Stock Location",
+            "Inward",
+            "Outward",
+            "Available Stock",
+            "Min Reorder Level",
+            "Stock Status",
+            "Working Condition",
+            "Gate Pass Eligibility"
+          ]
+        },
+        {
+          "title": "ISO 13485 QA & Traceability",
+          "columns": [
+            "GRN Ref",
+            "Supplier Batch / Serial No.",
+            "Drawing / FW Rev",
+            "QA Release Status",
+            "Expiry / Cal Due Date",
+            "VED Class",
+            "Issued To (WO / Device S/N)",
+            "Remarks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Outward Issue Log",
+      "short": "Outward",
+      "icon": "outward",
+      "description": "Material dispatch to work orders, device serials & QA release sign-off",
+      "headerRow": 3,
+      "readOnly": false,
+      "keyColumns": [
+        "Issue ID",
+        "Issue Date",
+        "Item Code",
+        "Item Name",
+        "Stock Code / Internal Batch",
+        "Qty Issued",
+        "Work Order / Device Serial No.",
+        "Issued By",
+        "QA Released Verified"
+      ],
+      "filterColumn": "QA Released Verified",
+      "filterOptions": [
+        { "label": "All", "value": "" },
+        { "label": "QA Verified", "value": "Yes" },
+        { "label": "Not Verified", "value": "No" }
+      ],
+      "fieldGroups": [
+        {
+          "title": "Issue & Material Reference",
+          "columns": [
+            "Issue ID",
+            "Issue Date",
+            "Item Code",
+            "Item Name",
+            "Stock Code / Internal Batch",
+            "Supplier Batch / Serial No.",
+            "Qty Issued",
+            "UOM"
+          ]
+        },
+        {
+          "title": "Work Order & QA Sign-Off",
+          "columns": [
+            "Work Order / Device Serial No.",
+            "Equipment Model",
+            "Issued By",
+            "Received By",
+            "QA Released Verified",
+            "Remarks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Approved Vendor List (AVL)",
+      "short": "AVL",
+      "icon": "avl",
+      "description": "Qualified suppliers, criticality tiers, ISO certifications & audit schedule",
+      "headerRow": 3,
+      "readOnly": false,
+      "keyColumns": [
+        "Vendor ID",
+        "Vendor Name",
+        "Location",
+        "Contact Details",
+        "Supplied Category / Scope",
+        "Supplier Criticality",
+        "AVL Status"
+      ],
+      "filterColumn": "AVL Status",
+      "filterOptions": [
+        { "label": "All", "value": "" },
+        { "label": "Approved", "value": "Approved" },
+        { "label": "Pending Review", "value": "Pending Review" },
+        { "label": "Conditional", "value": "Conditional" },
+        { "label": "Suspended", "value": "Suspended" }
+      ],
+      "fieldGroups": [
+        {
+          "title": "Vendor Identity & Contact",
+          "columns": [
+            "Vendor ID",
+            "Vendor Name",
+            "Vendor GSTIN",
+            "Contact Details",
+            "Location",
+            "Supplied Category / Scope"
+          ]
+        },
+        {
+          "title": "ISO 13485 Qualification & Audit",
+          "columns": [
+            "Supplier Criticality",
+            "Certifications (ISO 9001 / 13485)",
+            "AVL Status",
+            "Last Audit / Eval Date",
+            "Next Re-eval Date",
+            "Remarks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Stock Summary & ROP",
+      "short": "ROP",
+      "icon": "rop",
+      "description": "Automated stock balance, reorder point variance & replenishment alerts",
+      "headerRow": 8,
+      "readOnly": true,
+      "keyColumns": [
+        "Item Code",
+        "Item Name",
+        "Category",
+        "Primary Vendor",
+        "Total In Stock (IN)",
+        "Total Out / Issued",
+        "Min Reorder Level (ROP)",
+        "Variance vs ROP",
+        "Reorder Status"
+      ],
+      "filterColumn": "Reorder Status",
+      "filterOptions": [
+        { "label": "All", "value": "" },
+        { "label": "Out of Stock", "value": "OUT OF STOCK - REORDER" },
+        { "label": "Low Stock", "value": "LOW STOCK - REORDER" },
+        { "label": "Nominal (OK)", "value": "OK" }
+      ],
+      "secondaryFilterColumn": "Category",
+      "fieldGroups": [
+        {
+          "title": "SKU Overview",
+          "columns": ["Item Code", "Item Name", "Category", "UOM", "Primary Vendor"]
+        },
+        {
+          "title": "Reorder Point Analysis",
+          "columns": [
+            "Total In Stock (IN)",
+            "Total Out / Issued",
+            "Min Reorder Level (ROP)",
+            "Variance vs ROP",
+            "Lead Time (Days)",
+            "Reorder Status"
+          ]
+        }
+      ]
+    }
+  ],
+  "dropdowns": {
+    "Bill purpose": [
+      "Stock",
+      "Tools",
+      "Expense for Infrastructure",
+      "Transport Charge for Accessories",
+      "Expense for Office",
+      "Expense for Equipment Mfg",
+      "Transport Charges Sales"
+    ],
+    "AVL Verified": ["Yes", "No", "N/A"],
+    "COA / MTC Verified": ["Yes", "No", "N/A"],
+    "IQC Status": ["Pending IQC", "Approved", "Quarantine", "Rejected / NCR"],
+    "QA Release Status": ["Quarantine", "Released", "Rejected / NCR"],
+    "VED Class": ["Vital", "Essential", "Desirable"],
+    "QA Released Verified": ["Yes", "No"],
+    "Supplier Criticality": ["Critical", "Major", "Minor"],
+    "AVL Status": ["Pending Review", "Approved", "Conditional", "Suspended"]
+  },
+  "numericHeaders": [
+    "Sr.No",
+    "Quantity",
+    "Rate",
+    "Taxable Value",
+    "GST Rate",
+    "CGST",
+    "SGST",
+    "IGST",
+    "Total Amount",
+    "Transport Charges",
+    "Available Stock",
+    "Min Reorder Level",
+    "Qty Issued",
+    "Total In Stock (IN)",
+    "Total Out / Issued",
+    "Min Reorder Level (ROP)",
+    "Variance vs ROP",
+    "Lead Time (Days)"
+  ],
+  "monoHeaders": [
+    "Sr.No",
+    "Quantity",
+    "Rate",
+    "Taxable Value",
+    "GST Rate",
+    "CGST",
+    "SGST",
+    "IGST",
+    "Total Amount",
+    "Transport Charges",
+    "Available Stock",
+    "Min Reorder Level",
+    "Qty Issued",
+    "Total In Stock (IN)",
+    "Total Out / Issued",
+    "Min Reorder Level (ROP)",
+    "Variance vs ROP",
+    "Lead Time (Days)",
+    "Invoice No",
+    "Invoice Date",
+    "Vendor GSTIN",
+    "HSN / SAC",
+    "HSN / SAC Code",
+    "PO / Order No",
+    "GRN No.",
+    "GRN Ref",
+    "Receipt Date",
+    "Item Code",
+    "Stock Code",
+    "Stock Code / Internal Batch",
+    "Product Part No",
+    "Bar Code",
+    "Supplier Batch / Serial No.",
+    "Issue ID",
+    "Issue Date",
+    "Work Order / Device Serial No.",
+    "Vendor ID",
+    "Vendor Contact",
+    "Contact Details",
+    "Last Audit / Eval Date",
+    "Next Re-eval Date",
+    "Expiry / Cal Due Date",
+    "Bill File (PDF / Image)"
+  ]
+}

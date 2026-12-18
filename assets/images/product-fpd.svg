@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" fill="none">
+  <rect width="360" height="220" rx="12" fill="#f8fafc"/>
+  <ellipse cx="180" cy="192" rx="105" ry="10" fill="#e2e8f0"/>
+  <!-- 17x17 Wireless FPD Body -->
+  <rect x="104" y="34" width="152" height="148" rx="10" fill="#1e293b" stroke="#0f4c5c" stroke-width="3"/>
+  <rect x="116" y="46" width="128" height="124" rx="4" fill="#334155"/>
+  <!-- Active CsI Imaging Matrix Grid -->
+  <rect x="124" y="54" width="112" height="108" rx="2" fill="#0f172a" stroke="#0ea5e9" stroke-opacity="0.4" stroke-width="1"/>
+  <line x1="180" y1="54" x2="180" y2="162" stroke="#38bdf8" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+  <line x1="124" y1="108" x2="236" y2="108" stroke="#38bdf8" stroke-opacity="0.35" stroke-dasharray="4 4"/>
+  <circle cx="180" cy="108" r="24" stroke="#14b8a6" stroke-width="1.5" stroke-opacity="0.6"/>
+  <!-- Handle & Wireless Indicator -->
+  <rect x="150" y="24" width="60" height="12" rx="6" fill="#0f4c5c"/>
+  <circle cx="242" cy="172" r="3" fill="#10b981"/>
+  <text x="18" y="28" fill="#0f4c5c" font-family="system-ui, sans-serif" font-size="11" font-weight="700">17x17 Wireless DR Flat Panel</text>
+</svg>

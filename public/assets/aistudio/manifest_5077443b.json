@@ -1,10 +1,10 @@
 {
-  "name": "Sastha Medistek Stock Register",
+  "name": "Sastha Medistek \u2013 Stock & ISO 13485 Portal",
   "short_name": "SMD Stock",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0b6e6e",
+  "background_color": "#f4f7fa",
+  "theme_color": "#0f4c5c",
   "orientation": "portrait-primary",
   "icons": [
     {

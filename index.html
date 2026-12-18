@@ -1,30 +1,940 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b6e6e" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>Sastha Medistek – Stock &amp; ISO 13485</title>
-    <meta
-      name="description"
-      content="Mobile PWA for Sastha Medistek stock register and ISO 13485 tracking with live Google Sheets sync."
-    />
-    <meta property="og:title" content="Sastha Medistek – Stock &amp; ISO 13485" />
-    <meta
-      property="og:description"
-      content="Mobile PWA for Sastha Medistek stock register and ISO 13485 tracking with live Google Sheets sync."
-    />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body class="bg-[#F8FAFC] text-slate-900 dark:bg-[#0B1117] dark:text-slate-100 antialiased">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b6e6e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="SMD Stock" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="icon" href="/assets/smd-logo.png" type="image/png" />
+  <title>Sastha Medistek – Stock &amp; ISO 13485</title>
+  <meta
+    name="description"
+    content="Mobile PWA for Sastha Medistek stock register and ISO 13485 tracking with live Google Sheets sync."
+  />
+  <meta property="og:title" content="Sastha Medistek – Stock &amp; ISO 13485" />
+  <meta
+    property="og:description"
+    content="Mobile PWA for Sastha Medistek stock register and ISO 13485 tracking with live Google Sheets sync."
+  />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <img class="brand-logo-img" src="/assets/smd-logo.png" alt="Sastha Medistek logo" />
+        <div class="brand-text-wrap">
+          <span class="brand-title">Sastha Medistek</span>
+          <span class="brand-sub">ArrameX &middot; ISO 13485</span>
+        </div>
+        <img class="brand-arramex-mini" src="/assets/arramex-logo.png" alt="ArrameX logo" />
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav"></nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-util-btn" id="offlineCacheBtn" title="Save all registers for offline field access">
+          <span class="sidebar-util-left">
+            <span class="net-dot" id="sidebarNetDot"></span>
+            <span id="offlineCacheLabel">Offline Cache Ready</span>
+          </span>
+          <span id="offlineCacheCount" class="mono" style="font-size:11px;color:var(--text-muted)">Save</span>
+        </button>
+
+        <button type="button" class="sidebar-util-btn hidden" id="pwaInstallBtn">
+          <span class="sidebar-util-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="pwaInstallLabel">Install App</span>
+          </span>
+        </button>
+
+        <button type="button" class="sidebar-util-btn" id="passcodeToggleBtn">
+          <span class="sidebar-util-left">
+            <span id="passcodeIcon"></span>
+            <span id="passcodeLabel">Unlock Editing</span>
+          </span>
+          <span id="passcodeActionLabel" style="font-size:11px;color:var(--text-muted)">Set</span>
+        </button>
+
+        <button type="button" class="sidebar-util-btn" id="themeToggleDesktop">
+          <span class="sidebar-util-left">
+            <span id="themeIconDesktop"></span>
+            <span id="themeLabelDesktop">Dark Appearance</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Shell -->
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-crumb">
+          <span class="crumb-parent" id="crumbParent">Registers</span>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <h1 class="topbar-title" id="topbarTitle">Inward Register</h1>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn hidden" id="syncOutboxTopBtn" style="border-color:var(--warn-border);color:var(--warn);background:var(--warn-bg);">
+            <span id="syncOutboxTopLabel">Sync Pending (0)</span>
+          </button>
+
+          <button type="button" class="btn sm-only hidden" id="pwaInstallTopBtn">Install</button>
+
+          <button type="button" class="btn-icon mobile-only" id="themeToggleMobile" aria-label="Toggle appearance"></button>
+
+          <a class="btn" href="/documents.html" title="Open Documents &amp; Products Studio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span class="sm-plus-only">Documents Studio</span>
+            <span class="sm-only">Docs</span>
+          </a>
+
+          <button type="button" class="btn sm-plus-only" id="scanBtnDesktop">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+            <span>Scan Code</span>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="newRecordBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>New Record</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="banner hidden" id="offlineModeBanner" role="status" style="background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn);">
+          <div class="banner-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span id="offlineModeText">Offline mode — showing cached field data.</span>
+          </div>
+          <button type="button" class="btn hidden" id="offlineRetrySyncBtn">Sync Now</button>
+        </div>
+
+        <!-- Register View -->
+        <div id="registerView" class="workspace" style="padding:0;max-width:none;">
+          <div class="view-header">
+            <p class="view-desc" id="sheetDesc"></p>
+            <div class="sync-meta">
+              <span id="syncSourceLabel">Live Google Sheets Sync</span>
+              <span id="syncSep" class="hidden" aria-hidden="true">&middot;</span>
+              <span id="syncTime" class="mono hidden"></span>
+            </div>
+          </div>
+
+          <section class="kpi-strip" id="kpiStrip" aria-label="Register summary"></section>
+
+          <div class="banner banner-error hidden" id="errorBanner" role="alert">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="errorBannerText"></span>
+            </div>
+            <button type="button" class="btn" id="retryBtn">Retry Sync</button>
+          </div>
+
+          <div class="banner banner-ok hidden" id="toastBanner" role="status">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              <span id="toastBannerText"></span>
+            </div>
+            <button type="button" class="btn-icon" id="toastCloseBtn" aria-label="Dismiss message" style="min-width:28px;min-height:28px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+
+          <section class="toolbar-wrap" aria-label="Filter and actions">
+            <div class="toolbar-row">
+              <div class="search-row">
+                <div class="search-box">
+                  <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input type="search" id="searchInput" class="search-input" aria-label="Search register" placeholder="Search register..." />
+                  <button type="button" id="searchClearBtn" class="search-clear hidden" aria-label="Clear search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                  </button>
+                </div>
+
+                <button type="button" id="scanBtnMobile" class="btn sm-only" aria-label="Scan barcode" style="min-height:40px;min-width:44px;padding:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+                </button>
+              </div>
+
+              <div class="toolbar-controls">
+                <select id="secondaryFilterSelect" class="select-control hidden" aria-label="Filter by category"></select>
+
+                <div class="segmented md-plus-only" role="group" aria-label="Column density">
+                  <button type="button" class="seg-btn active" id="colKeyBtn">Key Columns</button>
+                  <button type="button" class="seg-btn" id="colAllBtn">All</button>
+                </div>
+
+                <button type="button" class="btn btn-primary hidden" id="newBillBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                  <span>+ Bill &amp; GRN</span>
+                </button>
+
+                <button type="button" class="btn hidden" id="inwardGrnQuickBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                  <span>Create GRNs</span>
+                </button>
+
+                <button type="button" class="btn" id="exportCsvBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Export CSV</span>
+                </button>
+
+                <button type="button" class="btn" id="refreshBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                  <span>Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-strip hidden" id="filterStrip"></div>
+          </section>
+
+          <section class="grid-card" id="gridContainer"></section>
+        </div>
+
+        <!-- ISO 13485 Alerts & Compliance View -->
+        <div id="alertsView" class="trace-shell hidden">
+          <div class="view-header">
+            <p class="view-desc">
+              Live ISO 13485 compliance queue: low stock alerts, pending IQC inspections, approved GRNs ready for Master Stock, calibration/expiry dates, and pending Returnable Gate Passes (RGP).
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="alertsReloadBtn">Reload All Registers</button>
+              <button type="button" class="btn btn-primary" id="alertsPromoteBtn">Promote Approved to Master Stock</button>
+            </div>
+          </div>
+
+          <section class="kpi-strip" id="alertsKpiStrip" aria-label="Compliance alerts summary"></section>
+
+          <section class="toolbar-wrap">
+            <div class="filter-strip">
+              <div class="segmented" id="alertsFilterTabs" role="tablist" aria-label="Alert categories">
+                <button type="button" class="seg-btn active" data-alert-cat="all">All Alerts</button>
+                <button type="button" class="seg-btn" data-alert-cat="iqc">IQC &amp; Master Flow</button>
+                <button type="button" class="seg-btn" data-alert-cat="rop">Low / Out Stock</button>
+                <button type="button" class="seg-btn" data-alert-cat="cal">Calibration &amp; Expiry</button>
+                <button type="button" class="seg-btn" data-alert-cat="rgp">Pending RGP Returns</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="grid-card" id="alertsListContainer"></section>
+        </div>
+
+        <!-- Service & Installation Document View -->
+        <div id="documentView" class="doc-shell hidden">
+          <div class="doc-toolbar">
+            <span style="font-size:12px;color:var(--text-muted)">
+              Fill on site, save directly to Google Sheets (or offline outbox), capture signatures, and export PDF.
+            </span>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <a href="/service-register.html" target="_blank" rel="noopener noreferrer" class="btn">
+                <span>Standalone HTML</span>
+              </a>
+              <button type="button" class="btn" id="docSavedLogBtn">Saved Reports</button>
+              <button type="button" class="btn" id="docResetBtn">Reset Form</button>
+              <button type="button" class="btn" id="docSaveSheetBtn">Save to Sheet</button>
+              <button type="button" class="btn btn-primary" id="docPrintBtn">Save as PDF / Print</button>
+            </div>
+          </div>
+
+          <div class="doc-letterhead">
+            <div class="doc-letterhead-inner">
+              <div class="doc-brand-row">
+                <img class="doc-smd-logo" src="/assets/smd-logo.png" alt="Sastha Medistek logo" referrerpolicy="no-referrer" />
+                <div class="doc-company">
+                  <h2 id="docCompanyLegal">SASTHA MEDISTEK DEVICES PRIVATE LIMITED</h2>
+                  <p id="docCompanyAddr">
+                    Medical Imaging &amp; X-Ray Equipment<br />
+                    No.37, Pl.No.135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai – 600 060
+                  </p>
+                </div>
+              </div>
+              <div class="doc-arramex">
+                <img src="/assets/arramex-logo.png" alt="ArrameX logo" referrerpolicy="no-referrer" />
+                <div>
+                  <span class="doc-arramex-name">ArrameX</span>
+                  <span class="doc-arramex-sub">HF Digital X-Rays</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="doc-title-block">
+            <h3>Service &amp; Installation Register</h3>
+            <p>Field Installation, Preventive Maintenance &amp; Service Record</p>
+          </div>
+
+          <section class="doc-card">
+            <h4>Visit Details</h4>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="docVisitDate">Date</label>
+                <input type="date" id="docVisitDate" class="field-input mono" />
+              </div>
+              <div>
+                <label class="field-label" for="docReportNo">Report No. (auto / optional)</label>
+                <input type="text" id="docReportNo" class="field-input mono" placeholder="e.g. SR-0142" />
+              </div>
+            </div>
+            <div>
+              <span class="field-label">Type of Visit</span>
+              <div class="choice-row" id="docVisitTypes">
+                <button type="button" class="choice-btn active" data-visit="Installation">Installation</button>
+                <button type="button" class="choice-btn" data-visit="Service">Service</button>
+                <button type="button" class="choice-btn" data-visit="Preventive Maintenance">Preventive Maintenance</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-card">
+            <h4>Institute / Customer Details</h4>
+            <div class="field-grid">
+              <div class="col-span-2">
+                <label class="field-label" for="docInstName">Institute Name</label>
+                <input type="text" id="docInstName" class="field-input" placeholder="Hospital / clinic name" />
+              </div>
+              <div class="col-span-2">
+                <label class="field-label" for="docInstLocation">Location</label>
+                <input type="text" id="docInstLocation" class="field-input" placeholder="City / area" />
+              </div>
+              <div>
+                <label class="field-label" for="docContactPerson">Contact Person</label>
+                <input type="text" id="docContactPerson" class="field-input" />
+              </div>
+              <div>
+                <label class="field-label" for="docContactNumber">Contact Number</label>
+                <input type="tel" id="docContactNumber" class="field-input mono" />
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-card">
+            <div class="doc-card-head">
+              <h4>Equipment Details</h4>
+              <select id="docEquipPreset" class="select-control no-print" aria-label="Auto-fill from Master Inventory">
+                <option value="">Auto-fill from Master Inventory...</option>
+              </select>
+            </div>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="docEquipModel">Equipment Name / Model</label>
+                <input type="text" id="docEquipModel" class="field-input" placeholder="e.g. Mobile DR X-Ray" />
+              </div>
+              <div>
+                <label class="field-label" for="docSerialNo">Serial Number</label>
+                <input type="text" id="docSerialNo" class="field-input mono" />
+              </div>
+              <div>
+                <label class="field-label" for="docWorkDate">Date of Installation / Service</label>
+                <input type="date" id="docWorkDate" class="field-input mono" />
+              </div>
+              <div>
+                <label class="field-label" for="docEngineerName">Engineer Name</label>
+                <input type="text" id="docEngineerName" class="field-input" />
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-card">
+            <h4>Service / Installation Report</h4>
+            <div>
+              <label class="field-label" for="docWorkDone">Work Done / Observations</label>
+              <textarea id="docWorkDone" rows="3" class="field-textarea" placeholder="Describe the work carried out and any observations"></textarea>
+            </div>
+            <div>
+              <label class="field-label" for="docPartsReplaced">Parts Replaced (if any)</label>
+              <textarea id="docPartsReplaced" rows="2" class="field-textarea" placeholder="List part name, stock code, and quantity"></textarea>
+            </div>
+            <div>
+              <span class="field-label">Status After Work</span>
+              <div class="choice-row" id="docStatusChoices">
+                <button type="button" class="choice-btn active-ok" data-status="Working">&#10003; Working</button>
+                <button type="button" class="choice-btn" data-status="Requires Follow-up">&#9888; Requires Follow-up</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-card">
+            <h4>Acknowledgement</h4>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="docCustName">Customer Representative</label>
+                <input type="text" id="docCustName" class="field-input" placeholder="Representative name" />
+                <div class="sig-wrap">
+                  <canvas class="sig-pad" id="sigCust"></canvas>
+                  <button type="button" class="sig-clear-btn" data-clear-sig="sigCust">Clear</button>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Sign above</div>
+              </div>
+              <div>
+                <label class="field-label" for="docEngName2">Service Engineer</label>
+                <input type="text" id="docEngName2" class="field-input" placeholder="Engineer name" />
+                <div class="sig-wrap">
+                  <canvas class="sig-pad" id="sigEng"></canvas>
+                  <button type="button" class="sig-clear-btn" data-clear-sig="sigEng">Clear</button>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Sign above</div>
+              </div>
+            </div>
+            <div class="seal-box">Institute Seal</div>
+          </section>
+
+          <footer class="doc-footer">
+            For <strong>Sastha Medistek Devices Private Limited</strong><br />
+            Authorized Signatory — M. Vel Murugan, Managing Director — +91 98843 59829
+          </footer>
+        </div>
+
+        <!-- GRN & Barcode Traceability View -->
+        <div id="grnView" class="trace-shell hidden">
+          <div class="view-header">
+            <p class="view-desc">
+              Generate ISO 13485 Goods Receipt Notes for all existing Inward bills, print traceable Code 128B barcode labels, and sync cross-tab Google Sheets automation.
+            </p>
+            <div class="segmented" role="tablist" aria-label="Traceability sections">
+              <button type="button" class="seg-btn active" id="grnTabBatch">Batch GRN Generator</button>
+              <button type="button" class="seg-btn" id="grnTabBarcodes">Barcode Labels</button>
+              <button type="button" class="seg-btn" id="grnTabScript">Sheet Automation</button>
+            </div>
+          </div>
+
+          <div class="banner banner-error hidden" id="grnErrorBanner" role="alert">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="grnErrorText"></span>
+            </div>
+          </div>
+
+          <div class="banner banner-ok hidden" id="grnToastBanner" role="status">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              <span id="grnToastText"></span>
+            </div>
+          </div>
+
+          <!-- Panel 1: Batch GRN Generator -->
+          <section id="grnPanelBatch" class="trace-panel">
+            <section class="kpi-strip" id="grnKpiStrip" aria-label="GRN generation summary"></section>
+
+            <section class="toolbar-wrap">
+              <div class="toolbar-row">
+                <div class="search-row">
+                  <div class="search-box">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="grnSearchInput" class="search-input" placeholder="Search by Invoice No, Vendor, GRN No, or Item..." />
+                  </div>
+                </div>
+                <div class="toolbar-controls">
+                  <select id="grnFilterSelect" class="select-control" aria-label="Filter GRN rows">
+                    <option value="missing">Missing GRN Only</option>
+                    <option value="all">All Inward Lines</option>
+                    <option value="stock">Stock &amp; Tools Only</option>
+                    <option value="has_grn">Already Having GRN</option>
+                  </select>
+                  <button type="button" class="btn" id="grnNewBillOpenBtn">+ Bill &amp; GRN</button>
+                  <button type="button" class="btn" id="grnReloadDataBtn">Reload Sheets</button>
+                  <button type="button" class="btn" id="grnExportCsvBtn">Export GRN CSV</button>
+                  <button type="button" class="btn btn-primary" id="grnSyncAllBtn">Create &amp; Sync All GRNs</button>
+                </div>
+              </div>
+              <div id="grnProgressWrap" class="progress-wrap hidden">
+                <div class="progress-head">
+                  <span id="grnProgressLabel">Syncing GRNs...</span>
+                  <span id="grnProgressPct" class="mono">0%</span>
+                </div>
+                <div class="progress-track"><div id="grnProgressFill" class="progress-fill"></div></div>
+              </div>
+            </section>
+
+            <section class="grid-card" id="grnTableContainer"></section>
+          </section>
+
+          <!-- Panel 2: Barcode Traceability Studio -->
+          <section id="grnPanelBarcodes" class="trace-panel hidden">
+            <section class="kpi-strip" id="barcodeKpiStrip" aria-label="Barcode traceability summary"></section>
+
+            <section class="toolbar-wrap">
+              <div class="toolbar-row">
+                <div class="search-row">
+                  <div class="search-box">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="barcodeSearchInput" class="search-input" placeholder="Search Item Code, Stock Code, Barcode, or GRN..." />
+                  </div>
+                </div>
+                <div class="toolbar-controls">
+                  <select id="barcodeSourceSelect" class="select-control" aria-label="Barcode source register">
+                    <option value="master">Master Inventory Labels</option>
+                    <option value="inward">Inward GRN Labels</option>
+                    <option value="outward">Outward Issue Labels</option>
+                  </select>
+                  <select id="barcodeFilterSelect" class="select-control" aria-label="Filter barcodes">
+                    <option value="all">All Items</option>
+                    <option value="missing">Missing Barcodes Only</option>
+                    <option value="selected">Selected Only</option>
+                  </select>
+                  <button type="button" class="btn" id="barcodeSelectVisibleBtn">Select Visible</button>
+                  <button type="button" class="btn" id="barcodeSyncSheetBtn">Sync Missing Barcodes</button>
+                  <button type="button" class="btn btn-primary" id="barcodePrintSelectedBtn">Print Labels (0)</button>
+                </div>
+              </div>
+              <div id="barcodeProgressWrap" class="progress-wrap hidden">
+                <div class="progress-head">
+                  <span id="barcodeProgressLabel">Syncing barcodes...</span>
+                  <span id="barcodeProgressPct" class="mono">0%</span>
+                </div>
+                <div class="progress-track"><div id="barcodeProgressFill" class="progress-fill"></div></div>
+              </div>
+            </section>
+
+            <section class="grid-card" id="barcodeGridContainer"></section>
+          </section>
+
+          <!-- Panel 3: Google Sheet Automation Script -->
+          <section id="grnPanelScript" class="trace-panel hidden">
+            <div class="doc-card">
+              <div class="doc-card-head">
+                <div>
+                  <h4 style="margin-bottom:4px;">Google Sheets &amp; Drive Automation (<code>Code.gs</code> / <code>vercel.gs</code>)</h4>
+                  <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+                    Bound to your parent Google Sheet &amp; synchronised Drive bills folder (<code>1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT</code>). Automatically creates GRNs, Master Stock, Code 128B Barcodes, AVL lookups, Document/Service/Products logs, and links PDF/Image bills from Drive.
+                  </p>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <a href="https://drive.google.com/drive/folders/1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT" target="_blank" rel="noopener noreferrer" class="btn">Open Drive Folder</a>
+                  <button type="button" class="btn" id="scriptSyncDriveBtn">Sync Drive Bills</button>
+                  <a href="/assets/Sastha-Medistek-App-Guidelines-EN-TA.pdf" download="Sastha-Medistek-App-Guidelines-EN-TA.pdf" class="btn">Guidelines PDF (EN + TA)</a>
+                  <button type="button" class="btn" id="scriptDownloadBtn">Download Code.gs</button>
+                  <button type="button" class="btn btn-primary" id="scriptCopyBtn">Copy Script</button>
+                </div>
+              </div>
+
+              <div class="script-steps">
+                <div class="script-step">
+                  <strong class="mono">01</strong>
+                  <div>Open your parent Google Sheet &rarr; <strong>Extensions &rarr; Apps Script</strong> and replace <code>Code.gs</code> with this updated script (set your private <code>PASSCODE</code> at line 5).</div>
+                </div>
+                <div class="script-step">
+                  <strong class="mono">02</strong>
+                  <div>Reload the spreadsheet and run <strong>Sastha Medistek Automation &rarr; 4. Sync Drive Folder Bills</strong> and <strong>Install / Verify Auto Trigger</strong> to authorize Google Drive folder <code>1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT</code>.</div>
+                </div>
+                <div class="script-step">
+                  <strong class="mono">03</strong>
+                  <div>Click <strong>Deploy &rarr; Manage deployments &rarr; Edit &rarr; Version: New version &rarr; Deploy</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>) so live uploads, Drive sync &amp; Document/Service logs work.</div>
+                </div>
+              </div>
+
+              <pre class="script-preview mono" id="scriptPreviewBox">Loading Code.gs / vercel.gs...</pre>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Mobile register navigation">
+    <div class="mobile-nav-grid" id="mobileNav"></div>
+  </nav>
+
+  <!-- Record Inspector & Editor Drawer -->
+  <div class="backdrop backdrop-drawer hidden" id="drawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-panel">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="drawerTitle">Record Details</h2>
+          <p class="panel-subtitle" id="drawerSubtitle"></p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button type="button" class="btn hidden" id="drawerSwitchEditBtn">Edit Record</button>
+          <button type="button" class="btn-icon" id="drawerCloseBtn" aria-label="Close panel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-body" id="drawerBody"></div>
+
+      <div class="panel-footer">
+        <span id="drawerFooterNote" style="font-size:12px;color:var(--text-muted)"></span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn" id="drawerCancelBtn">Close</button>
+          <button type="button" class="btn btn-primary hidden" id="drawerSaveBtn">Save to Sheet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bill-First Multi-Line Inward Entry & Auto-Read Modal -->
+  <div class="backdrop hidden" id="billEntryBackdrop" role="dialog" aria-modal="true" aria-labelledby="billEntryTitle">
+    <div class="modal-panel" style="max-width:860px;max-height:92vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="billEntryTitle">New Vendor Bill &amp; Multi-Line GRN</h2>
+          <p class="panel-subtitle">Upload a PDF or image bill, auto-read invoice details, and create one unified GRN across all line items.</p>
+        </div>
+        <button type="button" class="btn-icon" id="billEntryCloseBtn" aria-label="Close bill entry">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="bill-upload-zone">
+          <input type="file" id="billEntryFileInput" class="bill-file-input" accept="application/pdf,image/*" />
+          <div style="min-width:0;flex:1;">
+            <strong id="billEntryFileName" style="font-size:13.5px;display:block;">1. Attach Vendor Bill (PDF or Photo)</strong>
+            <span id="billEntryFileHint" style="font-size:12px;color:var(--text-muted);">
+              Attached file is stored in Google Drive (with passcode) and can be auto-read into invoice &amp; item fields below.
+            </span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn" id="billEntryChooseBtn">Choose PDF / Image</button>
+            <button type="button" class="btn btn-primary" id="billEntryAutoReadBtn" disabled>Auto-Read Bill</button>
+          </div>
+        </div>
+
+        <div class="banner banner-error hidden" id="billEntryErrorBox" role="alert"></div>
+        <div class="banner banner-ok hidden" id="billEntryOkBox" role="status"></div>
+
+        <div class="field-grid">
+          <div>
+            <label class="field-label" for="beInvNo">Invoice / Bill No. *</label>
+            <input type="text" id="beInvNo" class="field-input mono" placeholder="e.g. INV/26-27/104" />
+          </div>
+          <div>
+            <label class="field-label" for="beInvDate">Invoice Date *</label>
+            <input type="date" id="beInvDate" class="field-input mono" />
+          </div>
+          <div>
+            <label class="field-label" for="bePurpose">Bill Purpose</label>
+            <select id="bePurpose" class="field-select">
+              <option value="Stock">Stock</option>
+              <option value="Tools">Tools</option>
+              <option value="Expense for Equipment Mfg">Expense for Equipment Mfg</option>
+              <option value="Expense for Infrastructure">Expense for Infrastructure</option>
+              <option value="Expense for Office">Expense for Office</option>
+              <option value="Transport Charge for Accessories">Transport Charge for Accessories</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="beIqcStatus">Initial IQC Status</label>
+            <select id="beIqcStatus" class="field-select">
+              <option value="Pending IQC">Pending IQC</option>
+              <option value="Approved">Approved (Auto-promote Stock/Tools to Master)</option>
+              <option value="Quarantine">Quarantine</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="beVendorName">Vendor Name *</label>
+            <input type="text" id="beVendorName" class="field-input" list="beVendorDatalist" placeholder="Supplier name" />
+            <datalist id="beVendorDatalist"></datalist>
+          </div>
+          <div>
+            <label class="field-label" for="beVendorGstin">Vendor GSTIN</label>
+            <input type="text" id="beVendorGstin" class="field-input mono" placeholder="33XXXXX0000X1Z5" />
+          </div>
+          <div>
+            <label class="field-label" for="beVendorContact">Vendor Contact</label>
+            <input type="text" id="beVendorContact" class="field-input mono" />
+          </div>
+          <div>
+            <label class="field-label" for="beVendorLoc">Vendor Location</label>
+            <input type="text" id="beVendorLoc" class="field-input" />
+          </div>
+          <div>
+            <label class="field-label" for="bePoNo">PO / Order No.</label>
+            <input type="text" id="bePoNo" class="field-input mono" />
+          </div>
+          <div>
+            <label class="field-label" for="beBillUrl">Existing Bill URL (optional)</label>
+            <input type="text" id="beBillUrl" class="field-input mono" placeholder="Auto-filled on Drive upload" />
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+          <strong style="font-size:13px;">2. Billed Items (all lines receive the same GRN No.)</strong>
+          <button type="button" class="btn" id="beAddLineBtn">+ Add Item Line</button>
+        </div>
+
+        <div id="beItemsList" class="be-lines-wrap"></div>
+      </div>
+
+      <div class="panel-footer">
+        <span id="bePreviewGrnBadge" class="mono" style="font-size:12px;font-weight:600;color:var(--accent);">Next GRN: GRN/26-27/...</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" id="beCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="beSaveBtn">Save Bill &amp; Create GRN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scanner Modal (Camera + Manual/USB Barcode Gun) -->
+  <div class="backdrop hidden" id="scannerBackdrop" role="dialog" aria-modal="true" aria-labelledby="scannerTitle">
+    <div class="modal-panel" style="max-width:480px;">
+      <div class="panel-header">
+        <h2 id="scannerTitle">Scan Barcode or QR Code</h2>
+        <button type="button" class="btn-icon" id="scannerCloseBtn" aria-label="Close scanner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="scanner-box">
+          <div id="qr-reader"></div>
+          <span id="scannerStatusText" style="position:absolute;color:#cbd5e1;font-size:13px;">Initializing camera...</span>
+        </div>
+        <div class="banner banner-error hidden" id="scannerErrorBox"></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="scannerManualInput" class="field-input mono" placeholder="Or type / scan with USB gun (e.g. SMD-..., GRN/..., STK-...)" />
+          <button type="button" class="btn btn-primary" id="scannerLookupBtn">Lookup</button>
+        </div>
+        <p style="margin:0;font-size:12px;color:var(--text-muted);">
+          Scanning opens Quick Actions (Issue Outward, Update IQC / Promote to Master, and Cross-Tab Traceability Timeline).
+        </p>
+      </div>
+      <div class="panel-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn" id="scannerFooterCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Scan Action Modal (Issue, IQC, Cross-Tab Timeline) -->
+  <div class="backdrop hidden" id="scanActionBackdrop" role="dialog" aria-modal="true" aria-labelledby="scanMatchTitle">
+    <div class="modal-panel" style="max-width:740px;max-height:90vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="scanMatchTitle">Scanned Item Traceability</h2>
+          <p class="panel-subtitle mono" id="scanMatchSub"></p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button type="button" class="btn" id="scanFilterTableBtn">Filter Table</button>
+          <button type="button" class="btn-icon" id="scanActionCloseBtn" aria-label="Close quick scan modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="scan-hero-card">
+          <div id="scanHeroMeta" style="flex:1;min-width:0;"></div>
+          <div class="barcode-svg-box" id="scanBarcodeSvg" style="min-width:170px;"></div>
+        </div>
+
+        <div class="segmented" role="tablist" aria-label="Quick scan actions">
+          <button type="button" class="seg-btn active" id="scanTabTimeline">Traceability Timeline</button>
+          <button type="button" class="seg-btn" id="scanTabIssue">Quick Issue (Outward)</button>
+          <button type="button" class="seg-btn" id="scanTabIqc">Update IQC &amp; Stock</button>
+        </div>
+
+        <div class="banner banner-error hidden" id="scanActionErrorBox"></div>
+        <div class="banner banner-ok hidden" id="scanActionOkBox"></div>
+
+        <!-- Tab 1: Cross-Tab Timeline -->
+        <div id="scanPanelTimeline" class="scan-subpanel"></div>
+
+        <!-- Tab 2: Quick Issue Form -->
+        <form id="scanPanelIssue" class="scan-subpanel hidden">
+          <div class="field-grid">
+            <div>
+              <label class="field-label" for="sqIssueQty">Qty Issued *</label>
+              <input type="number" step="0.01" min="0.01" id="sqIssueQty" class="field-input mono" value="1" />
+            </div>
+            <div>
+              <label class="field-label" for="sqIssueDate">Issue Date</label>
+              <input type="date" id="sqIssueDate" class="field-input mono" />
+            </div>
+            <div>
+              <label class="field-label" for="sqWorkOrder">Work Order / Device Serial No. *</label>
+              <input type="text" id="sqWorkOrder" class="field-input mono" placeholder="e.g. WO-2026-014 / AX-15HF-08" />
+            </div>
+            <div>
+              <label class="field-label" for="sqEquipModel">Equipment Model</label>
+              <input type="text" id="sqEquipModel" class="field-input" placeholder="e.g. ArrameX 15HF" />
+            </div>
+            <div>
+              <label class="field-label" for="sqIssuedBy">Issued By</label>
+              <input type="text" id="sqIssuedBy" class="field-input" />
+            </div>
+            <div>
+              <label class="field-label" for="sqReceivedBy">Received By</label>
+              <input type="text" id="sqReceivedBy" class="field-input" />
+            </div>
+            <div>
+              <label class="field-label" for="sqQaVerified">QA Released Verified</label>
+              <select id="sqQaVerified" class="field-select">
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="sqIssueRemarks">Remarks</label>
+              <input type="text" id="sqIssueRemarks" class="field-input" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+            <button type="submit" class="btn btn-primary" id="sqIssueSubmitBtn">Issue Stock &amp; Update Master</button>
+          </div>
+        </form>
+
+        <!-- Tab 3: IQC & Master Promotion -->
+        <form id="scanPanelIqc" class="scan-subpanel hidden">
+          <div class="field-grid">
+            <div>
+              <label class="field-label" for="sqIqcStatus">IQC Status</label>
+              <select id="sqIqcStatus" class="field-select">
+                <option value="Approved">Approved</option>
+                <option value="Pending IQC">Pending IQC</option>
+                <option value="Quarantine">Quarantine</option>
+                <option value="Rejected / NCR">Rejected / NCR</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="sqAvlVerified">AVL Verified</label>
+              <select id="sqAvlVerified" class="field-select">
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="N/A">N/A</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="sqCoaVerified">COA / MTC Verified</label>
+              <select id="sqCoaVerified" class="field-select">
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="N/A">N/A</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="sqInspector">IQC Inspector &amp; Date</label>
+              <input type="text" id="sqInspector" class="field-input" placeholder="e.g. QA / 2026-12-18" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
+              <input type="checkbox" id="sqAutoPromoteChk" checked style="width:16px;height:16px;accent-color:var(--accent);" />
+              <span>Promote to Master Inventory immediately when Approved</span>
+            </label>
+            <button type="submit" class="btn btn-primary" id="sqIqcSubmitBtn">Save IQC Status</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved Service & Installation Reports Modal -->
+  <div class="backdrop hidden" id="docSavedLogBackdrop" role="dialog" aria-modal="true" aria-labelledby="docSavedLogTitle">
+    <div class="modal-panel" style="max-width:860px;max-height:88vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div>
+          <h2 id="docSavedLogTitle">Saved Service &amp; Installation Reports</h2>
+          <p class="panel-subtitle">Synced with Google Sheets Service Log (plus any offline queued field reports).</p>
+        </div>
+        <button type="button" class="btn-icon" id="docSavedLogCloseBtn" aria-label="Close saved reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body" id="docSavedLogBody">Loading saved service reports...</div>
+    </div>
+  </div>
+
+  <!-- Passcode Modal -->
+  <div class="backdrop hidden" id="passcodeBackdrop" role="dialog" aria-modal="true" aria-labelledby="passcodeTitle">
+    <form class="modal-panel" id="passcodeForm">
+      <div class="panel-header">
+        <h2 id="passcodeTitle">Editing Passcode Required</h2>
+        <button type="button" class="btn-icon" id="passcodeCloseBtn" aria-label="Close dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+          Enter your Sastha Medistek sheet editing passcode to write changes to Google Sheets. It is kept only for this browser session.
+        </p>
+        <div>
+          <label class="field-label" for="passcodeInput">Passcode</label>
+          <input type="password" id="passcodeInput" class="field-input mono" placeholder="Enter passcode" autocomplete="current-password" />
+        </div>
+        <div class="banner banner-error hidden" id="passcodeErrorBox"></div>
+      </div>
+      <div class="panel-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn" id="passcodeCancelBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="passcodeSubmitBtn">Verify &amp; Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- iOS Safari Install Guide Modal -->
+  <div class="backdrop hidden" id="iosInstallBackdrop" role="dialog" aria-modal="true" aria-labelledby="iosInstallTitle">
+    <div class="modal-panel" style="max-width:400px;">
+      <div class="panel-header">
+        <h2 id="iosInstallTitle">Install SMD Stock on iPhone / iPad</h2>
+        <button type="button" class="btn-icon" id="iosInstallCloseBtn" aria-label="Close install guide">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body" style="font-size:13.5px;color:var(--text-secondary);line-height:1.6;">
+        1. Tap the <strong>Share</strong> icon in your Safari toolbar.<br />
+        2. Scroll down and select <strong>Add to Home Screen</strong>.<br />
+        3. Tap <strong>Add</strong> to launch Sastha Medistek offline from your home screen.
+      </div>
+      <div class="panel-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-primary" id="iosInstallDoneBtn">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bill PDF / Image Viewer Modal -->
+  <div class="backdrop hidden" id="billViewerBackdrop" role="dialog" aria-modal="true" aria-labelledby="billViewerTitle">
+    <div class="modal-panel" style="max-width:900px;height:86vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="billViewerTitle">Vendor Bill Document</h2>
+          <p class="panel-subtitle" id="billViewerSubtitle"></p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <a class="btn" id="billViewerDownloadLink" href="#" target="_blank" rel="noopener noreferrer">Open Original</a>
+          <button type="button" class="btn-icon" id="billViewerCloseBtn" aria-label="Close bill viewer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="panel-body bill-viewer-body" id="billViewerBody"></div>
+    </div>
+  </div>
+
+  <!-- Print Preview Modal (GRN Slips & Barcode Stickers) -->
+  <div class="backdrop hidden" id="printPreviewBackdrop" role="dialog" aria-modal="true" aria-labelledby="printPreviewTitle">
+    <div class="modal-panel" style="max-width:960px;max-height:90vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="printPreviewTitle">Print Preview</h2>
+          <p class="panel-subtitle" id="printPreviewSubtitle"></p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <button type="button" class="btn" id="printPreviewCloseBtn">Close</button>
+          <button type="button" class="btn btn-primary" id="printPreviewTriggerBtn">Print / Save PDF</button>
+        </div>
+      </div>
+      <div class="panel-body" id="printPreviewBody" style="background:var(--surface-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Dedicated Print Output Stage (visible only when printing GRN/Barcodes) -->
+  <div id="printStage" aria-hidden="true"></div>
+</body>
 </html>
