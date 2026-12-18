@@ -37,6 +37,7 @@
     sortDir: 'asc',
     page: 1,
     passcode: '',
+    scriptUnlocked: false,
     pendingSaveValues: null,
     pendingAction: null,
     pendingCallback: null,
@@ -118,11 +119,52 @@
     }
   }
 
+  const SCRIPT_TAB_SHA256 = '13b3c08ab2f4e2d7ee684ee2c4f2ffb110c594ebf4e848ec9ad518bc142060df';
+  let scriptCheckToken = 0;
+
+  async function verifyScriptTabPasscode(code) {
+    if (!code || !window.crypto || !window.crypto.subtle) return false;
+    try {
+      const data = new TextEncoder().encode(code);
+      const buf = await window.crypto.subtle.digest('SHA-256', data);
+      const hex = Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      return hex === SCRIPT_TAB_SHA256;
+    } catch {
+      return false;
+    }
+  }
+
+  function applyScriptTabVisibility(unlocked) {
+    state.scriptUnlocked = Boolean(unlocked);
+    const btn = $('grnTabScript');
+    if (btn) btn.classList.toggle('hidden', !state.scriptUnlocked);
+    if (!state.scriptUnlocked && state.grn.subTab === 'script') {
+      state.grn.subTab = 'batch';
+      if (state.activeView === 'grn') renderGrnStudio();
+    }
+  }
+
+  function syncScriptTabVisibility() {
+    const token = ++scriptCheckToken;
+    const code = state.passcode;
+    if (!code) {
+      applyScriptTabVisibility(false);
+      return;
+    }
+    verifyScriptTabPasscode(code).then((ok) => {
+      if (token !== scriptCheckToken) return;
+      applyScriptTabVisibility(ok);
+    });
+  }
+
   function updatePasscodeUi() {
     const unlocked = Boolean(state.passcode);
     $('passcodeIcon').innerHTML = unlocked ? ICONS.unlock : ICONS.lock;
     $('passcodeLabel').textContent = unlocked ? 'Passcode Unlocked' : 'Unlock Editing';
     $('passcodeActionLabel').textContent = unlocked ? 'Lock' : 'Set';
+    syncScriptTabVisibility();
   }
 
   function showToast(message) {
@@ -1403,9 +1445,13 @@
 
   async function selectGrnView(subTab) {
     state.activeView = 'grn';
-    if (subTab) state.grn.subTab = subTab;
+    if (subTab) {
+      state.grn.subTab = (subTab === 'script' && !state.scriptUnlocked) ? 'batch' : subTab;
+    } else if (state.grn.subTab === 'script' && !state.scriptUnlocked) {
+      state.grn.subTab = 'batch';
+    }
     renderAll();
-    if (subTab === 'script' || state.grn.subTab === 'script') {
+    if (state.grn.subTab === 'script' && state.scriptUnlocked) {
       loadAutomationScript();
     }
     await ensureSheetsLoaded([
@@ -2522,9 +2568,10 @@
   }
 
   function renderGrnStudio() {
-    const sub = state.grn.subTab;
+    const sub = (state.grn.subTab === 'script' && !state.scriptUnlocked) ? 'batch' : state.grn.subTab;
     $('grnTabBatch').classList.toggle('active', sub === 'batch');
     $('grnTabBarcodes').classList.toggle('active', sub === 'barcodes');
+    $('grnTabScript').classList.toggle('hidden', !state.scriptUnlocked);
     $('grnTabScript').classList.toggle('active', sub === 'script');
 
     $('grnPanelBatch').classList.toggle('hidden', sub !== 'batch');
