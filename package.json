@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check app.js",
-    "lint": "node --check server.js && node --check app.js"
+    "build": "node --check server.js && node --check app.js && node --check lib/extract-bill.js && node --check api/extract-bill.js && node --check api/health.js",
+    "lint": "node --check server.js && node --check app.js && node --check lib/extract-bill.js && node --check api/extract-bill.js && node --check api/health.js"
   },
   "dependencies": {
     "@google/genai": "^3.11.1",

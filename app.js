@@ -442,13 +442,23 @@
   async function postGas(body) {
     const res = await fetch(state.config.apiUrl, {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body)
     });
+    const raw = await res.text();
     if (!res.ok) {
       throw new Error('HTTP ' + res.status + ' from Google Sheets endpoint');
     }
-    const json = await res.json();
+    let json;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      const hint = /<!doctype|<html/i.test(raw)
+        ? 'Google Apps Script returned an HTML page instead of JSON. Check Deploy > Manage deployments > Who has access is set to "Anyone" and update apiUrl in config.json.'
+        : 'Unexpected non-JSON response from Google Sheets endpoint.';
+      throw new Error(hint);
+    }
     if (json && json.error) {
       throw new Error(json.error);
     }
@@ -3870,9 +3880,14 @@
           base64: state.billEntry.base64
         })
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        throw new Error((json && json.error) || 'Could not auto-read bill.');
+      const raw = await res.text();
+      let json = null;
+      try { json = JSON.parse(raw); } catch {}
+      if (res.status === 413) {
+        throw new Error('Bill file is too large for Vercel serverless limit (~4.5 MB). Upload a compressed photo or smaller PDF (under 3 MB).');
+      }
+      if (!res.ok || !json || !json.ok) {
+        throw new Error((json && json.error) || ('Could not auto-read bill (HTTP ' + res.status + ').'));
       }
       const d = json.data || {};
       if (d.invoiceNo) $('beInvNo').value = d.invoiceNo;
