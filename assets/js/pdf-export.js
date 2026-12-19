@@ -95,7 +95,7 @@
     await waitForImages(element);
 
     const orientation = opts.orientation === 'landscape' ? 'landscape' : 'portrait';
-    const scale = typeof opts.scale === 'number' ? opts.scale : 1.6;
+    const scale = typeof opts.scale === 'number' ? opts.scale : 2;
     const ignoreSelector = opts.ignoreSelector || '';
     const fileName = opts.fileName || buildExportFileName(opts.docType, opts.refNo);
 
@@ -105,9 +105,31 @@
       allowTaint: false,
       backgroundColor: '#ffffff',
       logging: false,
+      removeContainer: true,
       scrollX: 0,
       scrollY: -window.scrollY,
       windowWidth: Math.max(element.scrollWidth, 900),
+      onclone: (clonedDoc, clonedEl) => {
+        if (clonedDoc && clonedDoc.documentElement) {
+          clonedDoc.documentElement.style.colorScheme = 'light';
+        }
+        if (clonedDoc && clonedDoc.body) {
+          clonedDoc.body.style.backgroundColor = '#ffffff';
+        }
+        if (clonedEl) {
+          clonedEl.style.boxShadow = 'none';
+          clonedEl.style.filter = 'none';
+          clonedEl.style.backdropFilter = 'none';
+          clonedEl.style.backgroundColor = '#ffffff';
+          clonedEl.style.printColorAdjust = 'exact';
+          clonedEl.style.webkitPrintColorAdjust = 'exact';
+          clonedEl.querySelectorAll('*').forEach((node) => {
+            if (!node.style) return;
+            node.style.printColorAdjust = 'exact';
+            node.style.webkitPrintColorAdjust = 'exact';
+          });
+        }
+      },
       ignoreElements: (el) => {
         if (!ignoreSelector || !el || el.nodeType !== 1) return false;
         try { return el.matches(ignoreSelector); } catch { return false; }
@@ -119,49 +141,75 @@
     }
 
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const margin = typeof opts.marginMm === 'number' ? opts.marginMm : 8;
-    const usableW = pageW - margin * 2;
-    const usableH = pageH - margin * 2;
 
-    const pxPerMm = canvas.width / usableW;
-    const slicePxH = Math.max(1, Math.floor(usableH * pxPerMm));
+    function buildPdf(format) {
+      const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = typeof opts.marginMm === 'number' ? opts.marginMm : 8;
+      const usableW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
 
-    let offsetY = 0;
-    let pageCount = 0;
+      const pxPerMm = canvas.width / usableW;
+      const slicePxH = Math.max(1, Math.floor(usableH * pxPerMm));
 
-    while (offsetY < canvas.height) {
-      const h = Math.min(slicePxH, canvas.height - offsetY);
-      const sliceCanvas = document.createElement('canvas');
-      sliceCanvas.width = canvas.width;
-      sliceCanvas.height = h;
-      const sctx = sliceCanvas.getContext('2d');
-      sctx.fillStyle = '#ffffff';
-      sctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-      sctx.drawImage(canvas, 0, offsetY, canvas.width, h, 0, 0, canvas.width, h);
+      let offsetY = 0;
+      let pageCount = 0;
 
-      const imgData = sliceCanvas.toDataURL('image/jpeg', 0.86);
-      const drawH = (h / canvas.width) * usableW;
-      if (pageCount > 0) pdf.addPage();
-      pdf.addImage(imgData, 'JPEG', margin, margin, usableW, drawH, undefined, 'FAST');
+      while (offsetY < canvas.height) {
+        const h = Math.min(slicePxH, canvas.height - offsetY);
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = h;
+        let sctx = null;
+        try {
+          sctx = sliceCanvas.getContext('2d', { colorSpace: 'srgb' });
+        } catch {
+          sctx = null;
+        }
+        if (!sctx) sctx = sliceCanvas.getContext('2d');
+        sctx.fillStyle = '#ffffff';
+        sctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+        sctx.drawImage(canvas, 0, offsetY, canvas.width, h, 0, 0, canvas.width, h);
 
-      offsetY += h;
-      pageCount++;
-      if (pageCount > 25) break;
+        const imgData = format === 'JPEG'
+          ? sliceCanvas.toDataURL('image/jpeg', 0.95)
+          : sliceCanvas.toDataURL('image/png');
+        const drawH = (h / canvas.width) * usableW;
+        if (pageCount > 0) pdf.addPage();
+        pdf.addImage(
+          imgData,
+          format,
+          margin,
+          margin,
+          usableW,
+          drawH,
+          undefined,
+          format === 'PNG' ? 'FAST' : 'NONE'
+        );
+
+        offsetY += h;
+        pageCount++;
+        if (pageCount > 25) break;
+      }
+
+      const dataUri = pdf.output('datauristring');
+      const commaIdx = dataUri.indexOf(',');
+      const base64 = commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : '';
+      return { pdf, base64, pageCount };
     }
 
-    const dataUri = pdf.output('datauristring');
-    const commaIdx = dataUri.indexOf(',');
-    const base64 = commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : '';
-    if (!base64) throw new Error('Generated PDF data is empty.');
-    if (base64.length > MAX_PDF_BASE64_LEN) {
+    let result = buildPdf('PNG');
+    if (result.base64.length > MAX_PDF_BASE64_LEN) {
+      result = buildPdf('JPEG');
+    }
+    if (!result.base64) throw new Error('Generated PDF data is empty.');
+    if (result.base64.length > MAX_PDF_BASE64_LEN) {
       throw new Error('Generated PDF exceeds 15 MB limit.');
     }
 
-    const blob = pdf.output('blob');
-    return { base64, blob, fileName, pageCount };
+    const blob = result.pdf.output('blob');
+    return { base64: result.base64, blob, fileName, pageCount: result.pageCount };
   }
 
   async function savePdfToDrive(opts = {}) {

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'smd-iso-v9';
+const CACHE_VERSION = 'smd-iso-v10';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
