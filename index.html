@@ -128,7 +128,8 @@
         <div id="registerView" class="workspace" style="padding:0;max-width:none;">
           <div class="view-header">
             <p class="view-desc" id="sheetDesc"></p>
-            <div class="sync-meta">
+            <div class="sync-meta" id="syncMeta" aria-live="polite">
+              <span class="sync-dot" id="syncStatusDot" aria-hidden="true"></span>
               <span id="syncSourceLabel">Live Google Sheets Sync</span>
               <span id="syncSep" class="hidden" aria-hidden="true">&middot;</span>
               <span id="syncTime" class="mono hidden"></span>

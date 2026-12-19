@@ -5,11 +5,11 @@
   "pageSize": 50,
   "company": {
     "shortCode": "SM",
-    "brand": "Sastha Medistek",
+    "brand": "ArrameX",
     "legalName": "SASTHA MEDISTEK DEVICES PRIVATE LIMITED",
     "tagline": "Medical Imaging & X-Ray Equipment",
     "address": "No.37, Pl.No.135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai – 600 060",
-    "subBrand": "ArrameX",
+    "subBrand": "",
     "subBrandTagline": "HF Digital X-Rays",
     "signatory": "Authorized Signatory — M. Vel Murugan, Managing Director — +91 98843 59829"
   },

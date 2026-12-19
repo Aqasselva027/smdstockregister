@@ -519,11 +519,154 @@ html.dark .btn-primary {
 }
 
 .sync-meta {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
   font-size: 12px;
   color: var(--text-muted);
+  transition:
+    color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+  transition: background-color 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  color: var(--ok);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+}
+
+.sync-meta.is-syncing {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(11, 110, 110, 0.2);
+}
+
+html.dark .sync-meta.is-syncing {
+  border-color: rgba(20, 184, 166, 0.3);
+}
+
+.sync-meta.is-syncing .sync-dot {
+  background: var(--accent);
+  animation: sync-dot-pulse 1.3s ease-in-out infinite;
+}
+
+.sync-meta.is-syncing .sync-dot::after {
+  color: var(--accent);
+  animation: sync-ring-expand 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sync-meta.is-syncing #syncSourceLabel {
+  animation: sync-label-breathe 1.6s ease-in-out infinite;
+}
+
+.sync-meta.is-updated {
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  animation: sync-pill-confirm 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-meta.is-updated .sync-dot {
+  background: var(--ok);
+  transform: scale(1.15);
+}
+
+.sync-meta.is-updated .sync-dot::after {
+  color: var(--ok);
+  animation: sync-ring-once 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.sync-meta.is-offline {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.sync-meta.is-offline .sync-dot {
+  background: var(--warn);
+}
+
+#syncTime.sync-time-swap {
+  animation: sync-time-fade-in 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#refreshBtn.is-syncing svg {
+  animation: sync-icon-spin 0.9s linear infinite;
+}
+
+@keyframes sync-dot-pulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.78; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes sync-ring-expand {
+  0% { transform: scale(0.55); opacity: 0.7; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes sync-ring-once {
+  0% { transform: scale(0.55); opacity: 0.85; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+@keyframes sync-label-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes sync-pill-confirm {
+  0% { transform: scale(0.97); }
+  45% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sync-time-fade-in {
+  0% { opacity: 0; transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sync-icon-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-meta,
+  .sync-dot,
+  .net-dot {
+    transition: none;
+  }
+  .sync-meta.is-syncing .sync-dot,
+  .sync-meta.is-syncing .sync-dot::after,
+  .sync-meta.is-syncing #syncSourceLabel,
+  .sync-meta.is-updated,
+  .sync-meta.is-updated .sync-dot::after,
+  #syncTime.sync-time-swap,
+  #refreshBtn.is-syncing svg,
+  .net-dot.is-syncing {
+    animation: none;
+  }
 }
 
 /* KPI Strip */
@@ -1960,10 +2103,16 @@ canvas.sig-pad {
   background: var(--ok);
   display: inline-block;
   flex-shrink: 0;
+  transition: background-color 0.28s ease, transform 0.28s ease, opacity 0.28s ease;
 }
 
 .net-dot.offline {
   background: var(--warn);
+}
+
+.net-dot.is-syncing {
+  background: var(--accent);
+  animation: sync-dot-pulse 1.3s ease-in-out infinite;
 }
 
 .bill-upload-zone {

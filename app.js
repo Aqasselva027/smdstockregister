@@ -29,6 +29,10 @@
     cache: {},
     loadingSheet: null,
     loadError: null,
+    activeSyncCount: 0,
+    syncFlashActive: false,
+    syncFlashTimer: null,
+    lastSyncTimeText: '',
     searchQuery: '',
     primaryFilter: '',
     secondaryFilter: '',
@@ -333,14 +337,62 @@
       }
       $('offlineRetrySyncBtn').classList.toggle('hidden', !(state.online && outbox.length > 0));
     }
-    if ($('syncSourceLabel')) {
-      const curData = state.config ? activeData() : null;
-      if (!state.online || (curData && curData._fromOffline)) {
-        $('syncSourceLabel').textContent = 'Offline IndexedDB Cache';
+    updateSyncIndicatorUi();
+  }
+
+  function updateSyncIndicatorUi() {
+    const isSyncing = state.activeSyncCount > 0;
+    const curData = state.config ? activeData() : null;
+    const isOffline = !state.online || Boolean(curData && curData._fromOffline);
+    const meta = $('syncMeta');
+    const label = $('syncSourceLabel');
+    const netDot = $('sidebarNetDot');
+
+    if (netDot) {
+      netDot.classList.toggle('is-syncing', isSyncing && !isOffline);
+    }
+
+    if (meta) {
+      meta.classList.toggle('is-syncing', isSyncing && !isOffline);
+      meta.classList.toggle('is-offline', isOffline && !isSyncing);
+      meta.classList.toggle('is-updated', !isSyncing && !isOffline && state.syncFlashActive);
+    }
+
+    if (label) {
+      if (isSyncing && !isOffline) {
+        label.textContent = 'Syncing Google Sheets…';
+      } else if (isOffline) {
+        label.textContent = 'Offline IndexedDB Cache';
+      } else if (state.syncFlashActive) {
+        label.textContent = 'Google Sheets Updated';
       } else {
-        $('syncSourceLabel').textContent = 'Live Google Sheets Sync';
+        label.textContent = 'Live Google Sheets Sync';
       }
     }
+  }
+
+  function beginLiveSync() {
+    state.activeSyncCount++;
+    if (state.syncFlashTimer) {
+      clearTimeout(state.syncFlashTimer);
+      state.syncFlashTimer = null;
+    }
+    state.syncFlashActive = false;
+    updateSyncIndicatorUi();
+  }
+
+  function endLiveSync(didUpdate) {
+    state.activeSyncCount = Math.max(0, state.activeSyncCount - 1);
+    if (state.activeSyncCount === 0 && didUpdate && state.online) {
+      state.syncFlashActive = true;
+      if (state.syncFlashTimer) clearTimeout(state.syncFlashTimer);
+      state.syncFlashTimer = setTimeout(() => {
+        state.syncFlashActive = false;
+        state.syncFlashTimer = null;
+        updateSyncIndicatorUi();
+      }, 1400);
+    }
+    updateSyncIndicatorUi();
   }
 
   async function cacheAllSheetsOffline() {
@@ -511,6 +563,8 @@
     const tab = state.config.tabs[tabIdx];
     state.loadingSheet = tab.id;
     state.loadError = null;
+    let didUpdate = false;
+    beginLiveSync();
     renderAll();
 
     try {
@@ -520,6 +574,7 @@
       const json = await postGas({ action: 'list', sheet: tab.id });
       const parsed = parseSheetPayload(tab, json);
       state.cache[tab.id] = parsed;
+      didUpdate = true;
       await idbSaveSheet(tab.id, parsed);
       if (tab.id === 'Master Inventory') {
         populateEquipmentPresets();
@@ -539,6 +594,7 @@
       if (state.loadingSheet === tab.id) {
         state.loadingSheet = null;
       }
+      endLiveSync(didUpdate);
       await refreshOfflineStatusUi();
       renderAll();
     }
@@ -547,27 +603,34 @@
   async function ensureSheetsLoaded(sheetNames, forceReload) {
     const target = forceReload ? sheetNames : sheetNames.filter((name) => !state.cache[name]);
     if (target.length === 0) return;
-    await Promise.all(
-      target.map(async (name) => {
-        const meta = getSheetMeta(name);
-        if (!meta) return;
-        try {
-          if (!navigator.onLine) throw new Error('Offline');
-          const json = await postGas({ action: 'list', sheet: meta.id });
-          const parsed = parseSheetPayload(meta, json);
-          state.cache[meta.id] = parsed;
-          await idbSaveSheet(meta.id, parsed);
-          if (meta.id === 'Master Inventory') populateEquipmentPresets();
-        } catch (err) {
-          const offlineSnap = await idbReadSheet(meta.id);
-          if (offlineSnap && Array.isArray(offlineSnap.headers)) {
-            state.cache[meta.id] = { ...offlineSnap, _fromOffline: true };
-          } else if (state.activeView === 'grn') {
-            state.grn.error = 'Could not load ' + name + ': ' + (err.message || err);
+    let didUpdate = false;
+    beginLiveSync();
+    try {
+      await Promise.all(
+        target.map(async (name) => {
+          const meta = getSheetMeta(name);
+          if (!meta) return;
+          try {
+            if (!navigator.onLine) throw new Error('Offline');
+            const json = await postGas({ action: 'list', sheet: meta.id });
+            const parsed = parseSheetPayload(meta, json);
+            state.cache[meta.id] = parsed;
+            didUpdate = true;
+            await idbSaveSheet(meta.id, parsed);
+            if (meta.id === 'Master Inventory') populateEquipmentPresets();
+          } catch (err) {
+            const offlineSnap = await idbReadSheet(meta.id);
+            if (offlineSnap && Array.isArray(offlineSnap.headers)) {
+              state.cache[meta.id] = { ...offlineSnap, _fromOffline: true };
+            } else if (state.activeView === 'grn') {
+              state.grn.error = 'Could not load ' + name + ': ' + (err.message || err);
+            }
           }
-        }
-      })
-    );
+        })
+      );
+    } finally {
+      endLiveSync(didUpdate);
+    }
     await refreshOfflineStatusUi();
   }
 
@@ -1008,7 +1071,9 @@
     $('newBillBtn').classList.toggle('hidden', tab.id !== 'Inward Register');
     $('inwardGrnQuickBtn').classList.toggle('hidden', tab.id !== 'Inward Register');
     $('exportCsvBtn').disabled = !data || filteredRows.length === 0;
-    $('refreshBtn').disabled = state.loadingSheet === tab.id;
+    const isTabSyncing = state.loadingSheet === tab.id;
+    $('refreshBtn').disabled = isTabSyncing;
+    $('refreshBtn').classList.toggle('is-syncing', isTabSyncing);
 
     // Filter strip
     const strip = $('filterStrip');
@@ -1360,13 +1425,7 @@
     $('documentView').classList.toggle('hidden', !isDoc);
     $('grnView').classList.toggle('hidden', !isGrn);
 
-    if ($('syncSourceLabel')) {
-      const dNow = activeData();
-      $('syncSourceLabel').textContent =
-        !state.online || (dNow && dNow._fromOffline)
-          ? 'Offline IndexedDB Cache'
-          : 'Live Google Sheets Sync';
-    }
+    updateSyncIndicatorUi();
 
     if (isDoc) {
       requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
@@ -1386,12 +1445,21 @@
     $('sheetDesc').textContent = tab.description;
 
     if (data) {
+      const nextTimeText = 'Updated ' + new Date(data.loadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeEl = $('syncTime');
       $('syncSep').classList.remove('hidden');
-      $('syncTime').classList.remove('hidden');
-      $('syncTime').textContent = 'Updated ' + new Date(data.loadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      timeEl.classList.remove('hidden');
+      if (state.lastSyncTimeText !== nextTimeText) {
+        state.lastSyncTimeText = nextTimeText;
+        timeEl.textContent = nextTimeText;
+        timeEl.classList.remove('sync-time-swap');
+        void timeEl.offsetWidth;
+        timeEl.classList.add('sync-time-swap');
+      }
     } else {
       $('syncSep').classList.add('hidden');
       $('syncTime').classList.add('hidden');
+      state.lastSyncTimeText = '';
     }
 
     if (state.loadError) {
