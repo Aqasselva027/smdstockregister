@@ -242,6 +242,117 @@ table.log-tbl td{padding:8px;border-bottom:1px solid var(--ln);white-space:nowra
 .toast.err{background:var(--er)}
 .hidden{display:none!important}
 
+/* Group / Kit & Master Inventory Stock Controls */
+.btn.ac{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.ac:hover{background:var(--ac-h)}
+.btn.wn{background:var(--wn-bg);border-color:#fde68a;color:var(--wn)}
+.item-actions-bar{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.item-card.is-group{background:#f0fdfa;border-color:#5eead4;border-left:4px solid var(--ac)}
+.grp-badge{
+  display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.04em;background:var(--ac);color:#fff;padding:2px 7px;border-radius:999px
+}
+.stock-pill{
+  display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 6px;
+  border-radius:999px;white-space:nowrap
+}
+.stock-ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
+.stock-low{background:var(--wn-bg);color:var(--wn);border:1px solid #fde68a}
+.stock-out{background:var(--er-bg);color:var(--er);border:1px solid #fecdd3}
+.stock-na{background:var(--surface2);color:var(--mu);border:1px solid var(--ln)}
+
+.grp-acc-panel{
+  margin-top:8px;padding:9px;background:#fff;border:1px solid #99f6e4;border-radius:9px
+}
+.grp-acc-head{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px
+}
+.grp-acc-head b{font-size:11.5px;color:#0f4c5c}
+.grp-acc-controls{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:7px;font-size:11px;color:var(--tx)
+}
+.grp-acc-controls label{display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-size:11px;color:var(--tx)}
+.grp-acc-controls input[type="checkbox"]{width:auto;margin:0}
+.grp-acc-row{
+  display:grid;grid-template-columns:1fr 64px 96px auto;gap:6px;align-items:center;
+  padding:6px 7px;background:var(--surface2);border:1px solid var(--ln);border-radius:7px;margin-bottom:5px;font-size:11.5px
+}
+@media(max-width:520px){.grp-acc-row{grid-template-columns:1fr 60px auto}}
+.grp-acc-meta{min-width:0}
+.grp-acc-name{font-weight:700;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grp-acc-sub{font-size:10px;color:var(--mu);display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:2px}
+.grp-acc-row input[type="number"],.grp-acc-row input[type="text"]{padding:5px 6px;font-size:11.5px;background:#fff}
+.grp-acc-empty{
+  padding:10px;text-align:center;font-size:11.5px;color:var(--mu);border:1px dashed var(--ln);border-radius:7px;background:#f8fafc
+}
+.grp-acc-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+
+/* Stock Deduction Plan Card */
+.deduct-box{
+  margin-top:12px;padding:11px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px
+}
+.deduct-box.active{background:#f0fdfa;border-color:#5eead4}
+.deduct-box.has-warn{background:var(--wn-bg);border-color:#fcd34d}
+.deduct-box.is-done{background:var(--ok-bg);border-color:#6ee7b7}
+.deduct-head{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.deduct-head input[type="checkbox"]{width:auto;margin:3px 0 0;flex-shrink:0}
+.deduct-head b{font-size:12px;color:var(--tx);display:block}
+.deduct-head small{font-size:10.5px;color:var(--mu);display:block}
+.deduct-tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:11px;background:#fff;border-radius:6px;overflow:hidden}
+.deduct-tbl th{background:var(--surface2);text-align:left;padding:5px 6px;border-bottom:1px solid var(--ln);font-size:10px;color:var(--mu)}
+.deduct-tbl td{padding:5px 6px;border-bottom:1px solid var(--ln);vertical-align:middle}
+.deduct-tbl tr:last-child td{border-bottom:0}
+.deduct-warn-note{margin-top:7px;font-size:11px;font-weight:600;color:var(--wn)}
+.deduct-done-note{margin-top:7px;font-size:11px;font-weight:600;color:var(--ok);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* A4 Preview Group & Sub-Item Rows */
+table.doc-tbl tr.group-parent-row td{background:#f0fdfa;border-bottom:1px solid #99f6e4}
+table.doc-tbl tr.group-acc-row td{background:#f8fafc;padding:4px 7px;font-size:9.6px;color:#334155;border-top:0}
+.grp-pill-a4{
+  display:inline-block;margin-left:5px;padding:1px 5px;border-radius:4px;font-size:8.6px;font-weight:800;
+  text-transform:uppercase;letter-spacing:.03em;background:#0f766e;color:#fff;vertical-align:middle
+}
+.acc-indent{padding-left:14px;position:relative}
+.acc-indent::before{content:"└";position:absolute;left:2px;top:0;color:#64748b;font-weight:700}
+.acc-meta-inline{font-size:8.9px;color:#64748b;margin-top:1px}
+.acc-included{font-size:9px;font-weight:700;color:#0f766e;text-transform:uppercase;letter-spacing:.03em}
+
+/* Master Inventory Multi-Select Picker Modal */
+dialog.dlg-wide{width:min(1040px,96vw)}
+.picker-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.picker-toolbar input[type="search"]{flex:1;min-width:200px;background:#fff}
+.picker-cats{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.picker-cats button{
+  border:1px solid var(--ln);background:var(--surface2);color:var(--mu);padding:5px 10px;
+  border-radius:999px;font:600 11px/1 inherit;cursor:pointer;white-space:nowrap
+}
+.picker-cats button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.picker-list-wrap{border:1px solid var(--ln);border-radius:10px;overflow:auto;max-height:46vh;background:#fff}
+table.picker-tbl{width:100%;border-collapse:collapse;font-size:12px}
+table.picker-tbl th{
+  position:sticky;top:0;z-index:2;background:var(--surface2);text-align:left;padding:8px 9px;
+  border-bottom:1px solid var(--ln);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--mu);white-space:nowrap
+}
+table.picker-tbl td{padding:7px 9px;border-bottom:1px solid var(--ln);vertical-align:middle}
+table.picker-tbl tr.sel td{background:#f0fdfa}
+table.picker-tbl tr:hover td{background:#f8fafc}
+table.picker-tbl tr.sel:hover td{background:#ccfbf1}
+table.picker-tbl input[type="checkbox"]{width:16px;height:16px;margin:0;cursor:pointer}
+table.picker-tbl input[type="number"]{width:68px;padding:4px 6px;font-size:12px;background:#fff}
+.picker-bundle-box{
+  margin-top:10px;padding:10px 12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px
+}
+.dlg-f.between{justify-content:space-between;flex-wrap:wrap;align-items:center}
+.sel-summary{font-size:12px;font-weight:700;color:var(--brand)}
+
+/* Product Groups & Master Tab in Catalog View */
+.pg-acc-list{margin-top:8px;border:1px solid var(--ln);border-radius:9px;background:#f8fafc;padding:7px 9px;max-height:150px;overflow:auto}
+.pg-acc-item{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed var(--ln);font-size:11.5px}
+.pg-acc-item:last-child{border-bottom:0}
+.pg-acc-item small{color:var(--mu);font-size:10px}
+.master-cat-wrap{background:var(--surface);border:1px solid var(--ln);border-radius:14px;overflow:hidden;box-shadow:var(--sh)}
+.master-cat-bar{padding:12px 14px;border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#f8fafc}
+
 /* Print Mode: Clean A4 Output Only */
 @media print{
   body{background:#fff;margin:0;padding:0}
@@ -251,5 +362,7 @@ table.log-tbl td{padding:8px;border-bottom:1px solid var(--ln);white-space:nowra
   .preview-wrap{background:#fff;padding:0;overflow:visible}
   .a4{width:100%;min-height:auto;box-shadow:none;padding:8mm 10mm;margin:0}
   .a4-accent{margin:-8mm -10mm 8px}
+  table.doc-tbl tr.group-parent-row td,
+  table.doc-tbl tr.group-acc-row td{print-color-adjust:exact;-webkit-print-color-adjust:exact}
   @page{size:A4 portrait;margin:5mm}
 }

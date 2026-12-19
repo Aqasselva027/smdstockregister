@@ -88,13 +88,17 @@
 
       <div class="sec-title">
         <span>Equipment / Line Items</span>
-        <div style="display:flex;gap:6px">
-          <button class="btn sm" id="bPickProd" type="button">🏥 Pick Product</button>
-          <button class="btn sm p" id="bAddItem" type="button">+ Add Line</button>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+          <button class="btn sm" id="bPickProd" type="button">🏥 Catalog</button>
+          <button class="btn sm p" id="bPickMaster" type="button">📦 Master Stock</button>
+          <button class="btn sm ac" id="bAddGroup" type="button">🧩 + Group / Kit</button>
+          <button class="btn sm" id="bAddItem" type="button">+ Add Line</button>
         </div>
       </div>
       <datalist id="itemList"></datalist>
       <div id="itemsWrap"></div>
+
+      <div id="stockDeductBox" class="deduct-box"></div>
 
       <div class="sec-title"><span>Tax, Discount &amp; ISO Status</span></div>
       <div class="grid3">
@@ -151,15 +155,19 @@
         <p>Mobile X-Ray · Fixed X-Ray (15kW / 32kW) · Wireless DR Flat Panels — Editable via products.json &amp; Google Sheets</p>
       </div>
     </div>
-    <button class="btn p" id="bNewProd" type="button" style="background:#fff;color:#0f4c5c;border-color:#fff">+ Add New Product</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="bNewGroup" type="button" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.5)">🧩 + Create Product Group</button>
+      <button class="btn p" id="bNewProd" type="button" style="background:#fff;color:#0f4c5c;border-color:#fff">+ Add New Product</button>
+    </div>
   </div>
 
   <div class="cat-bar">
     <div class="cat-pills" id="catPills"></div>
-    <input id="pSearch" class="cat-search" type="search" placeholder="Search model, kV, mA, specs…">
+    <input id="pSearch" class="cat-search" type="search" placeholder="Search model, group, item code, stock…">
   </div>
 
   <div class="prod-grid" id="prodGrid"></div>
+  <div id="masterCatWrap" class="master-cat-wrap hidden"></div>
 </section>
 
 <!-- ADD NEW PRODUCT MODAL -->
@@ -243,27 +251,155 @@
   </form>
 </dialog>
 
+<!-- MASTER INVENTORY MULTI-SELECT PICKER MODAL -->
+<dialog id="masterPickerDlg" class="dlg-wide">
+  <div class="dlg-h">
+    <h3 id="mpTitle">Pick Items from Master Inventory</h3>
+    <button class="btn sm" id="mpClose" type="button">✕ Close</button>
+  </div>
+  <div class="dlg-b">
+    <div class="picker-toolbar">
+      <input type="search" id="mpSearch" placeholder="Search by Item Name, Item Code, Stock Code, Bar Code, HSN…">
+      <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;white-space:nowrap;font-size:12px;color:var(--tx)">
+        <input type="checkbox" id="mpInStockOnly" style="width:auto"> In Stock Only
+      </label>
+      <button class="btn sm" id="mpClearSel" type="button">Clear Selection</button>
+    </div>
+    <div class="picker-cats" id="mpCats"></div>
+    <div class="picker-list-wrap">
+      <table class="picker-tbl">
+        <thead>
+          <tr>
+            <th style="width:34px"></th>
+            <th>Item Name &amp; Code</th>
+            <th>Category</th>
+            <th>Stock Code / Batch</th>
+            <th>Available</th>
+            <th style="width:82px">Qty</th>
+          </tr>
+        </thead>
+        <tbody id="mpBody"></tbody>
+      </table>
+    </div>
+    <div id="mpBundleBox" class="picker-bundle-box hidden">
+      <div style="font-size:11.5px;font-weight:700;color:var(--brand);margin-bottom:6px">Bundle Selected Items as One Product (Optional)</div>
+      <div class="grid3">
+        <div style="grid-column:span 2"><label>Group / Product Name</label><input id="mpGroupName" placeholder="e.g. ArrameX F 15 Accessory Package"></div>
+        <div><label>Group Price (₹)</label><input id="mpGroupPrice" type="number" step="0.01" value="0"></div>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-f between">
+    <span class="sel-summary" id="mpSelSummary">0 items selected</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="mpCancel" type="button">Cancel</button>
+      <button class="btn" id="mpSaveTemplateBtn" type="button">💾 Save as Reusable Group</button>
+      <button class="btn ac" id="mpAddGroupBtn" type="button">🧩 Group as One Product</button>
+      <button class="btn p" id="mpAddLinesBtn" type="button">+ Add Selected Items</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- PRODUCT GROUP / BUNDLE TEMPLATE EDITOR MODAL -->
+<dialog id="groupDlg" class="dlg-wide">
+  <div class="dlg-h">
+    <h3 id="gdTitle">Create Reusable Product Group / Bundle</h3>
+    <button class="btn sm" id="gdClose" type="button">✕ Close</button>
+  </div>
+  <div class="dlg-b">
+    <div class="grid3">
+      <div><label>Group ID</label><input id="gdId" placeholder="GRP-001"></div>
+      <div style="grid-column:span 2"><label>Group / Product Name *</label><input id="gdName" placeholder="e.g. ArrameX F 15 Complete Accessories Kit"></div>
+    </div>
+    <div class="grid3" style="margin-top:9px">
+      <div><label>Category</label>
+        <select id="gdCat">
+          <option value="Mobile X-Ray">Mobile X-Ray</option>
+          <option value="Fixed X-Ray">Fixed X-Ray</option>
+          <option value="DR / Flat Panel">DR / Flat Panel</option>
+          <option value="Accessories" selected>Accessories</option>
+          <option value="Complete System">Complete System</option>
+        </select>
+      </div>
+      <div><label>Link Base Catalog Product (Optional)</label>
+        <select id="gdBaseProd"><option value="">None (Standalone Group)</option></select>
+      </div>
+      <div><label>HSN / SAC</label><input id="gdHsn" value="90221410"></div>
+    </div>
+    <div class="grid2" style="margin-top:9px">
+      <div><label>Group Selling Price (₹)</label><input id="gdPrice" type="number" step="0.01" value="0"></div>
+      <div><label>Default GST %</label>
+        <select id="gdGst"><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option><option value="0">0%</option></select>
+      </div>
+    </div>
+    <div style="margin-top:9px">
+      <label>Description / Specifications (Shown on Quotation &amp; Invoice)</label>
+      <textarea id="gdSpecs" style="min-height:66px" placeholder="• Complete kit with cables, collimator, bucky &amp; accessories"></textarea>
+    </div>
+    <div class="sec-title">
+      <span>Included Master Inventory Items (<span id="gdAccCount">0</span>)</span>
+      <button class="btn sm p" id="gdAddAccBtn" type="button">+ Pick from Master Inventory</button>
+    </div>
+    <div id="gdAccWrap"></div>
+  </div>
+  <div class="dlg-f">
+    <button class="btn" id="gdCancel" type="button">Cancel</button>
+    <button class="btn ok" id="gdSaveBtn" type="button">💾 Save Product Group</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast"></div>
 
 <script>
 const $=id=>document.getElementById(id);
+const GROUPS_STORAGE_KEY="smd_product_groups_v1";
+const DEDUCTED_STORAGE_KEY="smd_deducted_docs_v1";
+const STOCK_DEDUCT_DEFAULTS=new Set(["INV","DC","RGP","NRGP"]);
+
 let CFG=null, DOC_TYPES=[], curDoc=null, pass="", curCat="All", toastT=null;
 try{pass=sessionStorage.getItem("pc")||""}catch(e){}
 
-let products=[], syncedItems=[], syncedVendors=[], items=[];
+let products=[], masterItems=[], masterHeaders=[], masterCols={}, syncedVendors=[], productGroups=[], items=[];
+let deductedDocs={};
+let deductEnabled=false;
+let deductOverrideForDoc=null;
 let lastCalc={totalQty:0,subTotal:0,discount:0,taxable:0,totalGst:0,grand:0};
+
+// Picker modal state
+let pickerState={
+  mode:"bill", // "bill" | "group_add" | "template_add"
+  targetLineIdx:-1,
+  cat:"All",
+  selected:new Map() // masterKey -> qty
+};
+
+// Product Group template editor state
+let editingGroup={id:"",sheetRow:null,accessories:[]};
+
+// Master Inventory tab inside Catalog view state
+let masterCatState={cat:"All",inStockOnly:false,selected:new Map()};
 
 function toast(m,isErr=false){
   const t=$("toast");t.textContent=m;t.className="toast show"+(isErr?" err":"");
-  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),3200);
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),3600);
 }
 function esc(s){return String(s||"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
 function fmtMoney(n){return "₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fmtQty(n){
+  const num=Number(n)||0;
+  return Number.isInteger(num)?String(num):String(Math.round(num*100)/100);
+}
 function getSeq(id,bump=false){
   const k="smd_seq_"+id;
   let n=parseInt(localStorage.getItem(k)||"1",10);
   if(bump){n++;localStorage.setItem(k,String(n))}
   return String(n).padStart(3,"0");
+}
+function loadLocalJson(key,fallback){
+  try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch(e){return fallback}
+}
+function saveLocalJson(key,val){
+  try{localStorage.setItem(key,JSON.stringify(val))}catch(e){}
 }
 function fallbackImg(cat){
   if(/mobile/i.test(cat||""))return "assets/images/product-mobile.svg";
@@ -287,6 +423,125 @@ function numToWordsINR(num){
   if(num)out+=three(num);
   return out.trim()+" Rupees Only";
 }
+function parseNumericStrict(raw){
+  const s=String(raw==null?"":raw).trim().replace(/,/g,"");
+  if(!s||s==="-")return 0;
+  const n=parseFloat(s.replace(/[^0-9.-]/g,""));
+  return isNaN(n)?0:n;
+}
+function isNumericString(raw){
+  return /^\s*-?\d+(\.\d+)?\s*$/.test(String(raw==null?"":raw).trim().replace(/,/g,""));
+}
+function findMasterItem(ref){
+  if(!ref)return null;
+  if(ref.masterKey){
+    const byKey=masterItems.find(m=>m.key===ref.masterKey);
+    if(byKey)return byKey;
+  }
+  if(ref.stockCode&&ref.stockCode!=="-"){
+    const bySc=masterItems.find(m=>m.stockCode&&m.stockCode.toUpperCase()===String(ref.stockCode).trim().toUpperCase());
+    if(bySc)return bySc;
+  }
+  if(ref.itemCode&&ref.itemCode!=="-"){
+    const byIc=masterItems.find(m=>m.itemCode&&m.itemCode.toUpperCase()===String(ref.itemCode).trim().toUpperCase());
+    if(byIc)return byIc;
+  }
+  if(ref.itemName){
+    const nm=String(ref.itemName).trim().toLowerCase();
+    return masterItems.find(m=>m.name.trim().toLowerCase()===nm)||null;
+  }
+  return null;
+}
+function toAccessoryEntry(m,qty=1){
+  return {
+    masterKey:m.key,
+    itemCode:m.itemCode||"",
+    itemName:m.name||"",
+    stockCode:m.stockCode&&m.stockCode!=="-"?m.stockCode:"",
+    serial:m.batch&&m.batch!=="-"?m.batch:(m.stockCode&&m.stockCode!=="-"?m.stockCode:""),
+    hsn:m.hsn&&m.hsn!=="-"?m.hsn:"",
+    unit:m.unit||"Nos",
+    category:m.category||"",
+    location:m.location||"",
+    qtyPerKit:Math.max(0.01,Number(qty)||1),
+    deduct:true
+  };
+}
+function masterToLineItem(m,qty=1){
+  return {
+    desc:m.name||"",
+    specs:m.category&&m.category!=="-"?`• Category: ${m.category}${m.location&&m.location!=="-"?" | Location: "+m.location:""}`:"",
+    image:"",
+    hsn:m.hsn&&m.hsn!=="-"?m.hsn:"90221410",
+    serial:m.batch&&m.batch!=="-"?m.batch:(m.stockCode&&m.stockCode!=="-"?m.stockCode:""),
+    qty:Math.max(0.01,Number(qty)||1),
+    unit:m.unit||"Nos",
+    rate:0,
+    gst:5,
+    masterKey:m.key,
+    itemCode:m.itemCode||"",
+    stockCode:m.stockCode&&m.stockCode!=="-"?m.stockCode:"",
+    deduct:true,
+    isGroup:false,
+    showAccessories:true,
+    accessories:[]
+  };
+}
+function groupTemplateToLineItem(g,kitQty=1){
+  const clonedAcc=(g.accessories||[]).map(a=>{
+    const m=findMasterItem(a);
+    return {
+      masterKey:m?m.key:(a.masterKey||""),
+      itemCode:a.itemCode||(m?m.itemCode:""),
+      itemName:a.itemName||(m?m.name:""),
+      stockCode:a.stockCode||(m&&m.stockCode!=="-"?m.stockCode:""),
+      serial:a.serial||(m&&m.batch&&m.batch!=="-"?m.batch:(m&&m.stockCode&&m.stockCode!=="-"?m.stockCode:"")),
+      hsn:a.hsn||(m&&m.hsn!=="-"?m.hsn:""),
+      unit:a.unit||(m?m.unit:"Nos"),
+      category:a.category||(m?m.category:""),
+      location:a.location||(m?m.location:""),
+      qtyPerKit:Math.max(0.01,Number(a.qtyPerKit)||1),
+      deduct:a.deduct!==false
+    };
+  });
+  return {
+    desc:g.name||"Product Group",
+    specs:g.specs||"",
+    image:g.image||fallbackImg(g.category),
+    hsn:g.hsn||"90221410",
+    serial:"",
+    qty:Math.max(1,Number(kitQty)||1),
+    unit:"Set",
+    rate:Number(g.price)||0,
+    gst:Number(g.gst)||5,
+    isGroup:true,
+    groupId:g.id||"",
+    showAccessories:true,
+    deduct:true,
+    accessories:clonedAcc
+  };
+}
+function stockPillHtml(avail,needed=0){
+  const a=Number(avail)||0;
+  if(a<=0)return `<span class="stock-pill stock-out">OUT · ${fmtQty(a)}</span>`;
+  if(needed>a)return `<span class="stock-pill stock-out">LOW · Avail ${fmtQty(a)}</span>`;
+  if(needed>0&&a-needed<=0)return `<span class="stock-pill stock-low">Avail ${fmtQty(a)} → 0</span>`;
+  if(needed>0)return `<span class="stock-pill stock-ok">Avail ${fmtQty(a)} → ${fmtQty(a-needed)}</span>`;
+  return `<span class="stock-pill stock-ok">IN · ${fmtQty(a)}</span>`;
+}
+function groupBuildableCount(g){
+  const accs=(g.accessories||[]).filter(a=>Number(a.qtyPerKit)>0);
+  if(!accs.length||!masterItems.length)return null;
+  let minKits=Infinity;
+  accs.forEach(a=>{
+    const m=findMasterItem(a);
+    const av=m?m.availStock:0;
+    const k=Math.floor(av/Math.max(0.0001,Number(a.qtyPerKit)||1));
+    if(k<minKits)minKits=k;
+  });
+  return isFinite(minKits)?Math.max(0,minKits):0;
+}
+
 async function api(body){
   const r=await fetch(CFG.apiUrl,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
   const raw=await r.text();
@@ -334,7 +589,7 @@ function switchMode(mode){
 }
 $("mDocs").onclick=()=>switchMode("docs");
 $("mProds").onclick=()=>switchMode("prods");
-$("bPickProd").onclick=()=>switchMode("prods");
+$("bPickProd").onclick=()=>{curCat="All";switchMode("prods")};
 
 /* ================= DOCUMENT STUDIO ================= */
 function renderTabs(){
@@ -349,6 +604,7 @@ function renderTabs(){
 
 function selectDoc(d){
   curDoc=d;
+  deductOverrideForDoc=null;
   $("fDocNo").value=d.prefix+getSeq(d.id,false);
   $("partySecTitle").textContent=d.partyTitle;
   $("lRef1").textContent=d.ref1;
@@ -357,21 +613,216 @@ function selectDoc(d){
   $("fStatus").value=d.statusDefault;
   $("fTerms").value=d.terms;
   $("transportRow").style.display=(d.id==="RGP"||d.id==="NRGP"||d.id==="DC"||d.id==="INV")?"grid":"none";
+  deductEnabled=STOCK_DEDUCT_DEFAULTS.has(d.id);
   renderTabs();
+  renderStockDeductionBox();
   renderPreview();
+}
+
+/* ================= STOCK DEDUCTION PLAN ================= */
+function buildStockDeductionPlan(){
+  const lines=[];
+  const byMasterKey={};
+
+  items.forEach((it,idx)=>{
+    const parentQty=Math.max(0,Number(it.qty)||0);
+    if(it.isGroup){
+      (it.accessories||[]).forEach((acc,aIdx)=>{
+        if(acc.deduct===false)return;
+        const m=findMasterItem(acc);
+        const qty=Math.round(((Number(acc.qtyPerKit)||0)*parentQty)*100)/100;
+        if(qty<=0)return;
+        const key=m?m.key:"";
+        const entry={
+          sourceType:"group",
+          sourceLabel:`#${idx+1} Group: ${it.desc||"Bundle"}`,
+          groupName:it.desc||"Bundle",
+          lineIdx:idx,
+          accIdx:aIdx,
+          master:m,
+          masterKey:key,
+          itemCode:acc.itemCode||(m?m.itemCode:""),
+          itemName:acc.itemName||(m?m.name:""),
+          stockCode:acc.stockCode||(m&&m.stockCode!=="-"?m.stockCode:""),
+          serial:acc.serial||"",
+          unit:acc.unit||(m?m.unit:"Nos"),
+          qty
+        };
+        lines.push(entry);
+        if(key)byMasterKey[key]=(byMasterKey[key]||0)+qty;
+      });
+    }else if(it.deduct!==false){
+      const m=it.masterKey?findMasterItem({masterKey:it.masterKey}):null;
+      if(m&&parentQty>0){
+        const entry={
+          sourceType:"direct",
+          sourceLabel:`#${idx+1} Direct Line`,
+          groupName:"",
+          lineIdx:idx,
+          accIdx:-1,
+          master:m,
+          masterKey:m.key,
+          itemCode:m.itemCode||"",
+          itemName:it.desc||m.name||"",
+          stockCode:m.stockCode&&m.stockCode!=="-"?m.stockCode:"",
+          serial:it.serial||"",
+          unit:it.unit||m.unit||"Nos",
+          qty:Math.round(parentQty*100)/100
+        };
+        lines.push(entry);
+        byMasterKey[m.key]=(byMasterKey[m.key]||0)+entry.qty;
+      }
+    }
+  });
+
+  const shortages=[];
+  Object.keys(byMasterKey).forEach(k=>{
+    const m=masterItems.find(x=>x.key===k);
+    if(m&&byMasterKey[k]>m.availStock){
+      shortages.push({name:m.name,avail:m.availStock,need:byMasterKey[k]});
+    }
+  });
+  return {lines,byMasterKey,shortages};
+}
+
+function renderStockDeductionBox(){
+  const box=$("stockDeductBox");
+  if(!box)return;
+  const docNo=($("fDocNo").value||"").trim();
+  const plan=buildStockDeductionPlan();
+  const alreadyDeducted=docNo&&deductedDocs[docNo];
+  const isOverridden=docNo&&deductOverrideForDoc===docNo;
+  const linkedCount=plan.lines.length;
+
+  box.className="deduct-box"+
+    (alreadyDeducted&&!isOverridden?" is-done":(deductEnabled&&plan.shortages.length?" has-warn":(deductEnabled&&linkedCount?" active":"")));
+
+  let html=`
+    <label class="deduct-head">
+      <input type="checkbox" id="fDeductStock" ${deductEnabled?"checked":""} ${alreadyDeducted&&!isOverridden?"disabled":""}>
+      <span>
+        <b>Auto-Deduct Stock &amp; Log Outward Issue (${linkedCount} linked item${linkedCount===1?"":"s"})</b>
+        <small>${curDoc&&STOCK_DEDUCT_DEFAULTS.has(curDoc.id)
+          ?`Enabled by default for ${esc(curDoc.label)}. Deducts each item &amp; group accessory from Master Inventory when you click Save to Sheet.`
+          :`Optional for ${curDoc?esc(curDoc.label):"this document"} (recommended ON for Invoice / DC / Gate Pass).`}</small>
+      </span>
+    </label>`;
+
+  if(alreadyDeducted&&!isOverridden){
+    html+=`<div class="deduct-done-note">
+      <span>✓ Stock already deducted for ${esc(docNo)} (${esc(alreadyDeducted.count||0)} item${alreadyDeducted.count===1?"":"s"} on ${esc(alreadyDeducted.date||"")}).</span>
+      <button type="button" class="btn sm" id="bRedeductUnlock">Re-enable</button>
+    </div>`;
+  }
+
+  if(linkedCount>0){
+    const running={};
+    html+=`<table class="deduct-tbl"><thead><tr><th>Item / Code</th><th>Source</th><th style="text-align:right">Deduct</th><th style="text-align:right">Stock</th></tr></thead><tbody>`;
+    plan.lines.forEach(ln=>{
+      const m=ln.master;
+      const before=m?Math.max(0,m.availStock-(running[m.key]||0)):0;
+      if(m)running[m.key]=(running[m.key]||0)+ln.qty;
+      const after=m?before-ln.qty:0;
+      const pill=!m
+        ?`<span class="stock-pill stock-na">Unlinked</span>`
+        :(after<0
+          ?`<span class="stock-pill stock-out">${fmtQty(before)} → ${fmtQty(after)}</span>`
+          :(after===0
+            ?`<span class="stock-pill stock-low">${fmtQty(before)} → 0</span>`
+            :`<span class="stock-pill stock-ok">${fmtQty(before)} → ${fmtQty(after)}</span>`));
+      html+=`<tr>
+        <td><b>${esc(ln.itemName)}</b><div style="font-size:10px;color:var(--mu)">${esc(ln.itemCode||"-")}${ln.stockCode?" · "+esc(ln.stockCode):""}</div></td>
+        <td style="font-size:10px;color:var(--mu)">${esc(ln.sourceType==="group"?ln.groupName:"Direct")}</td>
+        <td style="text-align:right;font-weight:700">${fmtQty(ln.qty)} ${esc(ln.unit)}</td>
+        <td style="text-align:right">${pill}</td>
+      </tr>`;
+    });
+    html+=`</tbody></table>`;
+  }else{
+    html+=`<div style="margin-top:6px;font-size:11px;color:var(--mu)">Tip: Pick items via <b>📦 Master Stock</b> or add accessories to a <b>🧩 Group / Kit</b> to enable automatic stock deduction.</div>`;
+  }
+
+  if(deductEnabled&&plan.shortages.length>0&&!(alreadyDeducted&&!isOverridden)){
+    html+=`<div class="deduct-warn-note">⚠ Insufficient stock for ${plan.shortages.length} item${plan.shortages.length===1?"":"s"} (${plan.shortages.slice(0,2).map(s=>`${esc(s.name)}: need ${fmtQty(s.need)}, avail ${fmtQty(s.avail)}`).join("; ")}). Stock will clamp at 0 in Master Inventory.</div>`;
+  }
+
+  box.innerHTML=html;
+  const cb=$("fDeductStock");
+  if(cb)cb.onchange=()=>{deductEnabled=cb.checked;renderStockDeductionBox()};
+  const re=$("bRedeductUnlock");
+  if(re)re.onclick=()=>{deductOverrideForDoc=docNo;deductEnabled=true;renderStockDeductionBox()};
 }
 
 function renderItemsEditor(){
   const w=$("itemsWrap");w.textContent="";
+  const groupOpts=`<option value="">Load saved Product Group…</option>`+
+    productGroups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)} (${(g.accessories||[]).length} items)</option>`).join("");
+
   items.forEach((it,idx)=>{
-    const c=document.createElement("div");c.className="item-card";
+    const isGrp=Boolean(it.isGroup);
+    const linkedMaster=it.masterKey?findMasterItem({masterKey:it.masterKey}):null;
+    const c=document.createElement("div");
+    c.className="item-card"+(isGrp?" is-group":"");
+
+    let accHtml="";
+    if(isGrp){
+      const accs=it.accessories||[];
+      const kitQty=Math.max(0,Number(it.qty)||0);
+      accHtml=`
+        <div class="grp-acc-panel">
+          <div class="grp-acc-head">
+            <b>🧩 Included Accessories — This Bill (${accs.length} item${accs.length===1?"":"s"})</b>
+            <select data-load-grp="${idx}" style="width:auto;max-width:210px;padding:4px 7px;font-size:11px;background:#fff">${groupOpts}</select>
+          </div>
+          <div class="grp-acc-controls">
+            <label><input type="checkbox" data-k="showAccessories" data-i="${idx}" ${it.showAccessories!==false?"checked":""}> Show each item on A4 &amp; PDF</label>
+            <span style="font-size:10.5px;color:var(--mu)">Total deducted = Qty/Kit × ${fmtQty(kitQty)}</span>
+          </div>
+          <div class="grp-acc-list">
+            ${accs.length?accs.map((acc,aIdx)=>{
+              const m=findMasterItem(acc);
+              const totalNeed=Math.round(((Number(acc.qtyPerKit)||0)*kitQty)*100)/100;
+              const pill=m?stockPillHtml(m.availStock,acc.deduct!==false?totalNeed:0):`<span class="stock-pill stock-na">Manual</span>`;
+              return `
+                <div class="grp-acc-row">
+                  <div class="grp-acc-meta">
+                    <div class="grp-acc-name" title="${esc(acc.itemName)}">${esc(acc.itemName)}</div>
+                    <div class="grp-acc-sub">
+                      <span>${esc(acc.itemCode||"-")}${acc.stockCode?" · "+esc(acc.stockCode):""}</span>
+                      <span data-acc-pill="${idx}:${aIdx}">${pill}</span>
+                      <label style="display:inline-flex;align-items:center;gap:3px;margin:0;font-size:10px;cursor:pointer;color:var(--tx)">
+                        <input type="checkbox" data-acc-deduct="${idx}:${aIdx}" ${acc.deduct!==false?"checked":""} style="width:auto;margin:0"> Deduct
+                      </label>
+                    </div>
+                  </div>
+                  <div title="Qty per 1 Kit"><input type="number" step="0.01" min="0.01" data-acc-qty="${idx}:${aIdx}" value="${acc.qtyPerKit||1}" aria-label="Qty per kit"></div>
+                  <div title="Serial / Batch No."><input type="text" data-acc-sn="${idx}:${aIdx}" value="${esc(acc.serial||"")}" placeholder="S/N or Batch"></div>
+                  <button class="btn sm d" data-acc-del="${idx}:${aIdx}" type="button" title="Remove from this bill's group">×</button>
+                </div>`;
+            }).join(""):`<div class="grp-acc-empty">No accessories added yet. Pick items from Master Inventory to build this bill's group.</div>`}
+          </div>
+          <div class="grp-acc-foot">
+            <button class="btn sm p" data-add-acc="${idx}" type="button">+ Add Accessory from Master</button>
+            <button class="btn sm" data-save-tpl="${idx}" type="button">💾 Save as Template</button>
+            ${accs.length?`<button class="btn sm" data-ungroup="${idx}" type="button">Split to Lines</button>`:""}
+          </div>
+        </div>`;
+    }
+
     c.innerHTML=`
       <div class="item-top">
-        <b>Item #${idx+1}</b>
-        ${items.length>1?`<button class="btn sm d" data-del="${idx}" type="button">Remove</button>`:""}
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <b>${isGrp?"Group / Kit":"Item"} #${idx+1}</b>
+          ${isGrp?`<span class="grp-badge">PRODUCT GROUP</span>`:""}
+          ${!isGrp&&linkedMaster?`<span data-line-pill="${idx}">${stockPillHtml(linkedMaster.availStock,it.deduct!==false?Number(it.qty)||0:0)}</span>`:""}
+        </div>
+        <div class="item-actions-bar">
+          ${!isGrp?`<button class="btn sm ac" data-mkgrp="${idx}" type="button" title="Convert this line into a Product Group with accessories">🧩 + Accessories</button>`:""}
+          ${items.length>1?`<button class="btn sm d" data-del="${idx}" type="button">Remove</button>`:""}
+        </div>
       </div>
       <div>
-        <label>Product / Item Name (Pick from ArrameX Catalog or Master Inventory)</label>
+        <label>${isGrp?"Group / Package Name (Shown as main product row on A4)":"Product / Item Name (Pick from Catalog, Master Inventory, or type)"}</label>
         <input list="itemList" data-k="desc" data-i="${idx}" value="${esc(it.desc)}">
       </div>
       <div style="margin-top:6px">
@@ -384,22 +835,51 @@ function renderItemsEditor(){
         <div><label>UOM</label><input data-k="unit" data-i="${idx}" value="${esc(it.unit)}"></div>
       </div>
       <div class="grid3" style="margin-top:6px">
-        <div><label>Qty</label><input type="number" step="0.01" data-k="qty" data-i="${idx}" value="${it.qty}"></div>
+        <div><label>${isGrp?"Kit Qty (Multiplier)":"Qty"}</label><input type="number" step="0.01" data-k="qty" data-i="${idx}" value="${it.qty}"></div>
         <div><label>Unit Price (₹)</label><input type="number" step="0.01" data-k="rate" data-i="${idx}" value="${it.rate}"></div>
         <div><label>GST %</label>
           <select data-k="gst" data-i="${idx}">
             ${[0,5,12,18,28].map(g=>`<option value="${g}" ${Number(it.gst)===g?"selected":""}>${g}%</option>`).join("")}
           </select>
         </div>
-      </div>`;
+      </div>
+      ${!isGrp&&linkedMaster?`
+      <div style="margin-top:6px;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--brand)">
+        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--tx)">
+          <input type="checkbox" data-k="deduct" data-i="${idx}" ${it.deduct!==false?"checked":""} style="width:auto;margin:0">
+          Linked to Master Stock (${esc(linkedMaster.itemCode||"-")}${linkedMaster.stockCode&&linkedMaster.stockCode!=="-"?" · "+esc(linkedMaster.stockCode):""}) — Deduct on save
+        </label>
+      </div>`:""}
+      ${accHtml}`;
     w.appendChild(c);
   });
 
-  w.querySelectorAll("input,select,textarea").forEach(el=>{
-    el.oninput=()=>{
+  // Main line field handlers
+  w.querySelectorAll("[data-k]").forEach(el=>{
+    const ev=el.type==="checkbox"?"onchange":"oninput";
+    el[ev]=()=>{
       const i=Number(el.dataset.i),k=el.dataset.k;
+      if(el.type==="checkbox"){
+        items[i][k]=el.checked;
+        if(k==="deduct"){
+          const pillEl=w.querySelector(`[data-line-pill="${i}"]`);
+          const m=findMasterItem({masterKey:items[i].masterKey});
+          if(pillEl&&m)pillEl.innerHTML=stockPillHtml(m.availStock,el.checked?Number(items[i].qty)||0:0);
+        }
+        renderStockDeductionBox();
+        renderPreview();
+        return;
+      }
       items[i][k]=(k==="qty"||k==="rate"||k==="gst")?Number(el.value||0):el.value;
       if(k==="desc"){
+        const gHit=productGroups.find(g=>g.name===el.value);
+        if(gHit){
+          items[i]=groupTemplateToLineItem(gHit,items[i].qty||1);
+          renderItemsEditor();
+          renderStockDeductionBox();
+          renderPreview();
+          return;
+        }
         const pHit=products.find(p=>p.name===el.value);
         if(pHit){
           items[i].specs=pHit.specs||"";
@@ -407,23 +887,147 @@ function renderItemsEditor(){
           items[i].hsn=pHit.hsn||"90221410";
           items[i].gst=Number(pHit.gst)||5;
           if(pHit.price)items[i].rate=Number(pHit.price);
-          renderItemsEditor();
-        }else{
-          const mHit=syncedItems.find(x=>x.label===el.value);
-          if(mHit){
-            items[i].desc=mHit.name;
-            if(mHit.hsn&&mHit.hsn!=="-")items[i].hsn=mHit.hsn;
-            if(mHit.serial&&mHit.serial!=="-")items[i].serial=mHit.serial;
-            if(mHit.unit)items[i].unit=mHit.unit;
-            renderItemsEditor();
+          items[i].masterKey="";
+          const linkedGrp=productGroups.find(g=>g.baseProductId&&g.baseProductId===pHit.id);
+          if(linkedGrp&&!items[i].isGroup){
+            toast(`Tip: Saved accessory group "${linkedGrp.name}" matches this model. Click "🧩 + Accessories" to load it.`);
           }
+          renderItemsEditor();
+          renderStockDeductionBox();
+          renderPreview();
+          return;
+        }
+        const mHit=masterItems.find(x=>x.label===el.value);
+        if(mHit){
+          items[i]=Object.assign(masterToLineItem(mHit,items[i].qty||1),{rate:items[i].rate||0,gst:items[i].gst||5});
+          renderItemsEditor();
+          renderStockDeductionBox();
+          renderPreview();
+          return;
         }
       }
+      if(k==="qty"){
+        if(items[i].isGroup){
+          (items[i].accessories||[]).forEach((acc,aIdx)=>{
+            const pEl=w.querySelector(`[data-acc-pill="${i}:${aIdx}"]`);
+            const m=findMasterItem(acc);
+            if(pEl&&m)pEl.innerHTML=stockPillHtml(m.availStock,acc.deduct!==false?(Number(acc.qtyPerKit)||0)*(Number(items[i].qty)||0):0);
+          });
+        }else if(items[i].masterKey){
+          const pillEl=w.querySelector(`[data-line-pill="${i}"]`);
+          const m=findMasterItem({masterKey:items[i].masterKey});
+          if(pillEl&&m)pillEl.innerHTML=stockPillHtml(m.availStock,items[i].deduct!==false?Number(items[i].qty)||0:0);
+        }
+      }
+      renderStockDeductionBox();
       renderPreview();
     };
   });
+
+  // Accessory inline edits (no focus loss!)
+  w.querySelectorAll("[data-acc-qty]").forEach(el=>{
+    el.oninput=()=>{
+      const [i,a]=el.dataset.accQty.split(":").map(Number);
+      const val=Math.max(0.01,Number(el.value)||0);
+      items[i].accessories[a].qtyPerKit=val;
+      const pEl=w.querySelector(`[data-acc-pill="${i}:${a}"]`);
+      const m=findMasterItem(items[i].accessories[a]);
+      if(pEl&&m)pEl.innerHTML=stockPillHtml(m.availStock,items[i].accessories[a].deduct!==false?val*(Number(items[i].qty)||0):0);
+      renderStockDeductionBox();
+      renderPreview();
+    };
+  });
+  w.querySelectorAll("[data-acc-sn]").forEach(el=>{
+    el.oninput=()=>{
+      const [i,a]=el.dataset.accSn.split(":").map(Number);
+      items[i].accessories[a].serial=el.value;
+      renderStockDeductionBox();
+      renderPreview();
+    };
+  });
+  w.querySelectorAll("[data-acc-deduct]").forEach(el=>{
+    el.onchange=()=>{
+      const [i,a]=el.dataset.accDeduct.split(":").map(Number);
+      items[i].accessories[a].deduct=el.checked;
+      const pEl=w.querySelector(`[data-acc-pill="${i}:${a}"]`);
+      const m=findMasterItem(items[i].accessories[a]);
+      if(pEl&&m)pEl.innerHTML=stockPillHtml(m.availStock,el.checked?(Number(items[i].accessories[a].qtyPerKit)||0)*(Number(items[i].qty)||0):0);
+      renderStockDeductionBox();
+    };
+  });
+  w.querySelectorAll("[data-acc-del]").forEach(b=>{
+    b.onclick=()=>{
+      const [i,a]=b.dataset.accDel.split(":").map(Number);
+      items[i].accessories.splice(a,1);
+      renderItemsEditor();renderStockDeductionBox();renderPreview();
+    };
+  });
+
+  // Group actions
+  w.querySelectorAll("[data-load-grp]").forEach(sel=>{
+    sel.onchange=()=>{
+      const i=Number(sel.dataset.loadGrp);
+      const g=productGroups.find(x=>x.id===sel.value);
+      if(!g)return;
+      items[i]=groupTemplateToLineItem(g,items[i].qty||1);
+      renderItemsEditor();renderStockDeductionBox();renderPreview();
+      toast(`Loaded "${g.name}" into this bill (editable separately per bill)`);
+    };
+  });
+  w.querySelectorAll("[data-add-acc]").forEach(b=>{
+    b.onclick=()=>openMasterPicker("group_add",Number(b.dataset.addAcc));
+  });
+  w.querySelectorAll("[data-mkgrp]").forEach(b=>{
+    b.onclick=()=>{
+      const i=Number(b.dataset.mkgrp);
+      items[i].isGroup=true;
+      items[i].showAccessories=true;
+      if(!Array.isArray(items[i].accessories))items[i].accessories=[];
+      if(items[i].masterKey){
+        const m=findMasterItem({masterKey:items[i].masterKey});
+        if(m&&!items[i].accessories.length)items[i].accessories.push(toAccessoryEntry(m,1));
+        items[i].masterKey="";
+      }
+      renderItemsEditor();renderStockDeductionBox();renderPreview();
+      openMasterPicker("group_add",i);
+    };
+  });
+  w.querySelectorAll("[data-ungroup]").forEach(b=>{
+    b.onclick=()=>{
+      const i=Number(b.dataset.ungroup);
+      const grp=items[i];
+      const kitQty=Math.max(1,Number(grp.qty)||1);
+      const expanded=(grp.accessories||[]).map(acc=>{
+        const m=findMasterItem(acc);
+        const line=m?masterToLineItem(m,(Number(acc.qtyPerKit)||1)*kitQty):{
+          desc:acc.itemName,specs:"",image:"",hsn:acc.hsn||"90221410",serial:acc.serial||"",
+          qty:(Number(acc.qtyPerKit)||1)*kitQty,unit:acc.unit||"Nos",rate:0,gst:grp.gst||5,
+          masterKey:"",itemCode:acc.itemCode||"",deduct:false,isGroup:false,showAccessories:true,accessories:[]
+        };
+        if(acc.serial)line.serial=acc.serial;
+        return line;
+      });
+      if(expanded.length)items.splice(i,1,...expanded);
+      renderItemsEditor();renderStockDeductionBox();renderPreview();
+      toast("Split group back into individual line items");
+    };
+  });
+  w.querySelectorAll("[data-save-tpl]").forEach(b=>{
+    b.onclick=()=>{
+      const i=Number(b.dataset.saveTpl);
+      const it=items[i];
+      openGroupDialog(null,{
+        name:it.desc||"",
+        hsn:it.hsn||"90221410",
+        gst:Number(it.gst)||5,
+        price:Number(it.rate)||0,
+        specs:it.specs||"",
+        accessories:(it.accessories||[]).map(a=>Object.assign({},a))
+      });
+    };
+  });
   w.querySelectorAll("[data-del]").forEach(b=>{
-    b.onclick=()=>{items.splice(Number(b.dataset.del),1);renderItemsEditor();renderPreview()};
+    b.onclick=()=>{items.splice(Number(b.dataset.del),1);renderItemsEditor();renderStockDeductionBox();renderPreview()};
   });
 }
 
@@ -453,24 +1057,54 @@ function renderPreview(){
     const tax=(amt*discRatio)*ratePct;
     if(isIntra){cgstTot+=tax/2;sgstTot+=tax/2}else{igstTot+=tax}
 
-    return `<tr>
+    const isGrp=Boolean(it.isGroup);
+    const accs=isGrp&&it.showAccessories!==false?(it.accessories||[]):[];
+
+    let html=`<tr class="${isGrp&&accs.length?"group-parent-row":""}">
       <td style="text-align:center;font-weight:600">${i+1}</td>
       <td>
         <div class="item-row-flex">
           ${showImg&&it.image?`<img class="item-thumb" src="${esc(it.image)}" alt="" onerror="this.style.display='none'">`:""}
           <div>
             <b style="font-size:11px;color:#0f172a">${esc(it.desc||"[Item Description]")}</b>
+            ${isGrp?`<span class="grp-pill-a4">Kit · ${(it.accessories||[]).length} item${(it.accessories||[]).length===1?"":"s"}</span>`:""}
             ${it.specs?`<div class="item-spec">${esc(it.specs)}</div>`:""}
             ${it.serial?`<span class="item-sn">Batch / S/N: ${esc(it.serial)}</span>`:""}
+            ${!isGrp&&it.itemCode?`<span class="item-sn" style="margin-left:4px">${esc(it.itemCode)}</span>`:""}
           </div>
         </div>
       </td>
       <td>${esc(it.hsn||"-")}</td>
-      <td class="num">${q} ${esc(it.unit)}</td>
+      <td class="num">${fmtQty(q)} ${esc(it.unit)}</td>
       ${curDoc.showPrices?`<td class="num">${fmtMoney(r)}</td>`:""}
       ${useTax?`<td class="num">${it.gst}%</td>`:""}
       ${curDoc.showPrices?`<td class="num"><b>${fmtMoney(amt)}</b></td>`:""}
     </tr>`;
+
+    if(accs.length){
+      html+=accs.map((acc,aIdx)=>{
+        const totAccQty=Math.round(((Number(acc.qtyPerKit)||0)*q)*100)/100;
+        const metaParts=[];
+        if(acc.itemCode)metaParts.push("Code: "+acc.itemCode);
+        if(acc.stockCode)metaParts.push("Stock: "+acc.stockCode);
+        if(acc.serial&&acc.serial!==acc.stockCode)metaParts.push("S/N: "+acc.serial);
+        return `<tr class="group-acc-row">
+          <td style="text-align:center;color:#64748b">${i+1}.${aIdx+1}</td>
+          <td>
+            <div class="acc-indent">
+              <b>${esc(acc.itemName||"Accessory")}</b>
+              ${metaParts.length?`<div class="acc-meta-inline">${esc(metaParts.join(" · "))}</div>`:""}
+            </div>
+          </td>
+          <td>${esc(acc.hsn||"-")}</td>
+          <td class="num">${fmtQty(totAccQty)} ${esc(acc.unit||"Nos")}</td>
+          ${curDoc.showPrices?`<td class="num"><span class="acc-included">Included</span></td>`:""}
+          ${useTax?`<td class="num">—</td>`:""}
+          ${curDoc.showPrices?`<td class="num"><span class="acc-included">Incl.</span></td>`:""}
+        </tr>`;
+      }).join("");
+    }
+    return html;
   }).join("");
 
   const freight=Number($("fFreight").value)||0;
@@ -530,13 +1164,13 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
       <table class="doc-tbl">
         <thead>
           <tr>
-            <th style="width:28px;text-align:center">Sl</th>
-            <th>Product Description &amp; Technical Specifications</th>
+            <th style="width:32px;text-align:center">Sl</th>
+            <th>Product Description, Included Accessories &amp; Technical Specifications</th>
             <th style="width:68px">HSN/SAC</th>
-            <th class="num" style="width:68px">Qty</th>
-            ${curDoc.showPrices?`<th class="num" style="width:88px">Unit Price</th>`:""}
-            ${useTax?`<th class="num" style="width:44px">GST</th>`:""}
-            ${curDoc.showPrices?`<th class="num" style="width:98px">Total</th>`:""}
+            <th class="num" style="width:72px">Qty</th>
+            ${curDoc.showPrices?`<th class="num" style="width:86px">Unit Price</th>`:""}
+            ${useTax?`<th class="num" style="width:42px">GST</th>`:""}
+            ${curDoc.showPrices?`<th class="num" style="width:94px">Total</th>`:""}
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -600,32 +1234,421 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
   `;
 }
 
-/* ================= PRODUCTS CATALOG VIEW ================= */
-function renderProducts(){
-  const cats=["All","Mobile X-Ray","Fixed X-Ray","DR / Flat Panel","Accessories"];
-  const pills=$("catPills");pills.textContent="";
+/* ================= MASTER INVENTORY MULTI-SELECT PICKER ================= */
+function openMasterPicker(mode="bill",targetLineIdx=-1){
+  pickerState={mode,targetLineIdx,cat:"All",selected:new Map()};
+  $("mpSearch").value="";
+  $("mpInStockOnly").checked=false;
+  $("mpGroupName").value="";
+  $("mpGroupPrice").value="0";
+
+  const isBill=(mode==="bill");
+  $("mpTitle").textContent=mode==="group_add"
+    ?`Add Accessories to Bill Item #${targetLineIdx+1} (${masterItems.length} Master Items)`
+    :(mode==="template_add"
+      ?`Pick Accessories for Product Group Template (${masterItems.length} Master Items)`
+      :`Pick Items from Master Inventory (${masterItems.length} Items)`);
+
+  $("mpBundleBox").classList.toggle("hidden",!isBill);
+  $("mpSaveTemplateBtn").classList.toggle("hidden",!isBill);
+  $("mpAddGroupBtn").classList.toggle("hidden",!isBill);
+  $("mpAddLinesBtn").textContent=isBill?"+ Add Selected as Lines":"+ Add Selected Accessories";
+
+  renderMasterPickerCats();
+  renderMasterPickerRows();
+  $("masterPickerDlg").showModal();
+  setTimeout(()=>$("mpSearch").focus(),40);
+}
+
+function renderMasterPickerCats(){
+  const cats=["All",...Array.from(new Set(masterItems.map(m=>m.category||"Uncategorized"))).sort()];
+  const w=$("mpCats");w.textContent="";
   cats.forEach(c=>{
     const b=document.createElement("button");
-    b.textContent=c;b.className=c===curCat?"on":"";
-    b.onclick=()=>{curCat=c;renderProducts()};
+    b.type="button";b.textContent=c;b.className=c===pickerState.cat?"on":"";
+    b.onclick=()=>{pickerState.cat=c;renderMasterPickerCats();renderMasterPickerRows()};
+    w.appendChild(b);
+  });
+}
+
+function renderMasterPickerRows(){
+  const q=($("mpSearch").value||"").trim().toLowerCase();
+  const inOnly=$("mpInStockOnly").checked;
+  const list=masterItems.filter(m=>{
+    if(pickerState.cat!=="All"&&(m.category||"Uncategorized")!==pickerState.cat)return false;
+    if(inOnly&&m.availStock<=0)return false;
+    if(q&&!`${m.name} ${m.itemCode} ${m.stockCode} ${m.barCode} ${m.hsn} ${m.category} ${m.batch} ${m.location}`.toLowerCase().includes(q))return false;
+    return true;
+  });
+
+  const body=$("mpBody");
+  if(!masterItems.length){
+    body.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--mu)">Master Inventory not loaded yet. Click <b>↻ Sync</b> to fetch from Google Sheets.</td></tr>`;
+    $("mpSelSummary").textContent="0 items selected";
+    return;
+  }
+  if(!list.length){
+    body.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--mu)">No matching Master Inventory items.</td></tr>`;
+  }else{
+    body.innerHTML=list.slice(0,250).map(m=>{
+      const sel=pickerState.selected.has(m.key);
+      const qty=sel?pickerState.selected.get(m.key):1;
+      return `<tr class="${sel?"sel":""}">
+        <td><input type="checkbox" data-mp-chk="${esc(m.key)}" ${sel?"checked":""}></td>
+        <td>
+          <div style="font-weight:700;color:var(--tx)">${esc(m.name)}</div>
+          <div style="font-size:10.5px;color:var(--mu)">${esc(m.itemCode||"-")}${m.hsn&&m.hsn!=="-"?" · HSN "+esc(m.hsn):""}${m.location&&m.location!=="-"?" · "+esc(m.location):""}</div>
+        </td>
+        <td style="font-size:11px;color:var(--mu)">${esc(m.category||"-")}</td>
+        <td style="font-size:11px;font-family:monospace">${esc(m.stockCode&&m.stockCode!=="-"?m.stockCode:"-")}${m.barCode&&m.barCode!=="-"?`<div style="font-size:10px;color:var(--mu)">${esc(m.barCode)}</div>`:""}</td>
+        <td>${stockPillHtml(m.availStock,sel?qty:0)} <small style="color:var(--mu)">${esc(m.unit||"Nos")}</small></td>
+        <td><input type="number" step="0.01" min="0.01" data-mp-qty="${esc(m.key)}" value="${qty}" ${sel?"":"disabled"}></td>
+      </tr>`;
+    }).join("");
+  }
+
+  body.querySelectorAll("[data-mp-chk]").forEach(chk=>{
+    chk.onchange=()=>{
+      const k=chk.dataset.mpChk;
+      if(chk.checked)pickerState.selected.set(k,1);
+      else pickerState.selected.delete(k);
+      renderMasterPickerRows();
+    };
+  });
+  body.querySelectorAll("[data-mp-qty]").forEach(inp=>{
+    inp.oninput=()=>{
+      const k=inp.dataset.mpQty;
+      pickerState.selected.set(k,Math.max(0.01,Number(inp.value)||1));
+      updatePickerSummary();
+    };
+  });
+  updatePickerSummary();
+}
+
+function updatePickerSummary(){
+  const n=pickerState.selected.size;
+  $("mpSelSummary").textContent=`${n} item${n===1?"":"s"} selected`;
+}
+
+function getSelectedPickerItems(){
+  const out=[];
+  pickerState.selected.forEach((qty,key)=>{
+    const m=masterItems.find(x=>x.key===key);
+    if(m)out.push({master:m,qty:Math.max(0.01,Number(qty)||1)});
+  });
+  return out;
+}
+
+$("mpAddLinesBtn").onclick=()=>{
+  const chosen=getSelectedPickerItems();
+  if(!chosen.length){toast("Select at least one item from Master Inventory.",true);return}
+
+  if(pickerState.mode==="group_add"){
+    const line=items[pickerState.targetLineIdx];
+    if(!line)return;
+    if(!Array.isArray(line.accessories))line.accessories=[];
+    chosen.forEach(({master,qty})=>{
+      const existing=line.accessories.find(a=>a.masterKey===master.key);
+      if(existing)existing.qtyPerKit=Math.round(((Number(existing.qtyPerKit)||0)+qty)*100)/100;
+      else line.accessories.push(toAccessoryEntry(master,qty));
+    });
+    $("masterPickerDlg").close();
+    renderItemsEditor();renderStockDeductionBox();renderPreview();
+    toast(`Added ${chosen.length} accessor${chosen.length===1?"y":"ies"} to Item #${pickerState.targetLineIdx+1}`);
+  }else if(pickerState.mode==="template_add"){
+    chosen.forEach(({master,qty})=>{
+      const existing=editingGroup.accessories.find(a=>a.masterKey===master.key);
+      if(existing)existing.qtyPerKit=Math.round(((Number(existing.qtyPerKit)||0)+qty)*100)/100;
+      else editingGroup.accessories.push(toAccessoryEntry(master,qty));
+    });
+    $("masterPickerDlg").close();
+    renderGroupDlgAccessories();
+    toast(`Added ${chosen.length} item${chosen.length===1?"":"s"} to Product Group template`);
+  }else{
+    const newLines=chosen.map(({master,qty})=>masterToLineItem(master,qty));
+    if(items.length===1&&(!items[0].desc||items[0].isDefault))items=newLines;
+    else items.push(...newLines);
+    $("masterPickerDlg").close();
+    renderItemsEditor();renderStockDeductionBox();renderPreview();
+    toast(`Added ${newLines.length} Master Inventory item${newLines.length===1?"":"s"} to ${curDoc.label}`);
+  }
+};
+
+$("mpAddGroupBtn").onclick=()=>{
+  const chosen=getSelectedPickerItems();
+  if(!chosen.length){toast("Select at least one item to bundle as a Product Group.",true);return}
+  const gName=($("mpGroupName").value||"").trim()||`${chosen[0].master.name}${chosen.length>1?" + "+(chosen.length-1)+" Accessories":""}`;
+  const gPrice=Number($("mpGroupPrice").value)||0;
+  const grpLine={
+    desc:gName,
+    specs:`• Custom bill bundle containing ${chosen.length} item${chosen.length===1?"":"s"} from Master Inventory`,
+    image:"",
+    hsn:chosen[0].master.hsn&&chosen[0].master.hsn!=="-"?chosen[0].master.hsn:"90221410",
+    serial:"",
+    qty:1,
+    unit:"Set",
+    rate:gPrice,
+    gst:5,
+    isGroup:true,
+    showAccessories:true,
+    deduct:true,
+    accessories:chosen.map(({master,qty})=>toAccessoryEntry(master,qty))
+  };
+  if(items.length===1&&(!items[0].desc||items[0].isDefault))items=[grpLine];
+  else items.push(grpLine);
+  $("masterPickerDlg").close();
+  renderItemsEditor();renderStockDeductionBox();renderPreview();
+  toast(`Bundled ${chosen.length} items into "${gName}" for this bill`);
+};
+
+$("mpSaveTemplateBtn").onclick=()=>{
+  const chosen=getSelectedPickerItems();
+  if(!chosen.length){toast("Select at least one item to save as a reusable Product Group.",true);return}
+  const gName=($("mpGroupName").value||"").trim();
+  const gPrice=Number($("mpGroupPrice").value)||0;
+  $("masterPickerDlg").close();
+  openGroupDialog(null,{
+    name:gName,
+    price:gPrice,
+    hsn:chosen[0].master.hsn&&chosen[0].master.hsn!=="-"?chosen[0].master.hsn:"90221410",
+    accessories:chosen.map(({master,qty})=>toAccessoryEntry(master,qty))
+  });
+};
+
+/* ================= REUSABLE PRODUCT GROUP TEMPLATE EDITOR ================= */
+function openGroupDialog(existingGroup=null,prefill=null){
+  const nextId="GRP-"+String(productGroups.length+1).padStart(3,"0");
+  editingGroup={
+    id:existingGroup?existingGroup.id:nextId,
+    sheetRow:existingGroup?existingGroup.sheetRow||null:null,
+    accessories:existingGroup
+      ?(existingGroup.accessories||[]).map(a=>Object.assign({},a))
+      :((prefill&&prefill.accessories)?prefill.accessories.map(a=>Object.assign({},a)):[])
+  };
+
+  $("gdTitle").textContent=existingGroup?`Edit Product Group (${existingGroup.id})`:"Create Reusable Product Group / Bundle";
+  $("gdId").value=editingGroup.id;
+  $("gdName").value=existingGroup?existingGroup.name:(prefill&&prefill.name||"");
+  $("gdCat").value=existingGroup?(existingGroup.category||"Accessories"):(prefill&&prefill.category||"Accessories");
+  $("gdHsn").value=existingGroup?(existingGroup.hsn||"90221410"):(prefill&&prefill.hsn||"90221410");
+  $("gdPrice").value=existingGroup?Number(existingGroup.price||0):(prefill&&Number(prefill.price||0)||0);
+  $("gdGst").value=String(existingGroup?(existingGroup.gst||5):(prefill&&prefill.gst||5));
+  $("gdSpecs").value=existingGroup?(existingGroup.specs||""):(prefill&&prefill.specs||"");
+
+  const baseSel=$("gdBaseProd");
+  baseSel.innerHTML=`<option value="">None (Standalone Group)</option>`+
+    products.map(p=>`<option value="${esc(p.id)}">${esc(p.id)} — ${esc(p.name)}</option>`).join("");
+  baseSel.value=existingGroup?(existingGroup.baseProductId||""):(prefill&&prefill.baseProductId||"");
+
+  renderGroupDlgAccessories();
+  $("groupDlg").showModal();
+  setTimeout(()=>$("gdName").focus(),40);
+}
+
+function renderGroupDlgAccessories(){
+  const accs=editingGroup.accessories||[];
+  $("gdAccCount").textContent=String(accs.length);
+  const w=$("gdAccWrap");
+  if(!accs.length){
+    w.innerHTML=`<div class="grp-acc-empty">No items added yet. Click <b>+ Pick from Master Inventory</b> to include accessories in this reusable product group.</div>`;
+    return;
+  }
+  w.innerHTML=accs.map((acc,idx)=>{
+    const m=findMasterItem(acc);
+    return `<div class="grp-acc-row">
+      <div class="grp-acc-meta">
+        <div class="grp-acc-name">${esc(acc.itemName)}</div>
+        <div class="grp-acc-sub">
+          <span>${esc(acc.itemCode||"-")}${acc.stockCode?" · "+esc(acc.stockCode):""}</span>
+          ${m?stockPillHtml(m.availStock,acc.qtyPerKit):`<span class="stock-pill stock-na">Unlinked</span>`}
+        </div>
+      </div>
+      <div title="Qty per Kit"><input type="number" step="0.01" min="0.01" data-gd-qty="${idx}" value="${acc.qtyPerKit||1}"></div>
+      <div style="font-size:11px;color:var(--mu);text-align:center">${esc(acc.unit||"Nos")}</div>
+      <button type="button" class="btn sm d" data-gd-del="${idx}">×</button>
+    </div>`;
+  }).join("");
+
+  w.querySelectorAll("[data-gd-qty]").forEach(el=>{
+    el.oninput=()=>{editingGroup.accessories[Number(el.dataset.gdQty)].qtyPerKit=Math.max(0.01,Number(el.value)||1)};
+  });
+  w.querySelectorAll("[data-gd-del]").forEach(b=>{
+    b.onclick=()=>{editingGroup.accessories.splice(Number(b.dataset.gdDel),1);renderGroupDlgAccessories()};
+  });
+}
+
+async function saveGroupTemplate(){
+  const name=$("gdName").value.trim();
+  if(!name){toast("Enter a Group / Product Name.",true);return}
+  if(!editingGroup.accessories.length){toast("Add at least one Master Inventory item to this group.",true);return}
+
+  const g={
+    id:$("gdId").value.trim()||("GRP-"+String(productGroups.length+1).padStart(3,"0")),
+    name,
+    category:$("gdCat").value,
+    baseProductId:$("gdBaseProd").value||"",
+    hsn:$("gdHsn").value.trim()||"90221410",
+    gst:Number($("gdGst").value)||5,
+    price:Number($("gdPrice").value)||0,
+    specs:$("gdSpecs").value.trim(),
+    accessories:editingGroup.accessories.map(a=>Object.assign({},a)),
+    status:"Active",
+    updatedAt:new Date().toISOString().slice(0,10),
+    sheetRow:editingGroup.sheetRow||null
+  };
+
+  const existingIdx=productGroups.findIndex(x=>x.id===g.id);
+  if(existingIdx>=0)productGroups[existingIdx]=g;
+  else productGroups.push(g);
+  saveLocalJson(GROUPS_STORAGE_KEY,productGroups);
+  refreshDatalist();
+
+  // Attempt Sheet sync if passcode available (or gently inform local save)
+  let sheetMsg="saved locally";
+  if(pass&&CFG&&CFG.apiUrl){
+    try{
+      const rowValues=[
+        g.id,g.name,g.category,g.baseProductId,g.hsn,(g.gst/100),g.price,g.specs,
+        JSON.stringify(g.accessories.map(a=>({
+          itemCode:a.itemCode,itemName:a.itemName,stockCode:a.stockCode,hsn:a.hsn,unit:a.unit,qtyPerKit:a.qtyPerKit
+        }))),
+        g.status,g.updatedAt
+      ];
+      if(g.sheetRow){
+        await api({action:"update",sheet:"Product Groups",row:g.sheetRow,values:rowValues,passcode:pass});
+      }else{
+        const res=await api({action:"append",sheet:"Product Groups",values:rowValues,passcode:pass});
+        if(res&&res.row){g.sheetRow=res.row;saveLocalJson(GROUPS_STORAGE_KEY,productGroups)}
+      }
+      sheetMsg="synced to Google Sheets";
+    }catch(e){
+      sheetMsg="saved on this device (redeploy vercel.gs to sync Product Groups tab)";
+    }
+  }
+
+  $("groupDlg").close();
+  renderItemsEditor();
+  renderProducts();
+  toast(`Product Group "${g.name}" ${sheetMsg}`);
+}
+
+/* ================= PRODUCTS CATALOG + GROUPS + MASTER VIEW ================= */
+function renderProducts(){
+  const cats=["All","Product Groups",`Master Inventory (${masterItems.length})`,"Mobile X-Ray","Fixed X-Ray","DR / Flat Panel","Accessories"];
+  const pills=$("catPills");pills.textContent="";
+  cats.forEach(c=>{
+    const key=c.startsWith("Master Inventory")?"Master Inventory":c;
+    const b=document.createElement("button");
+    b.type="button";
+    b.textContent=c;
+    b.className=(curCat===key)?"on":"";
+    b.onclick=()=>{curCat=key;renderProducts()};
     pills.appendChild(b);
   });
 
+  const grid=$("prodGrid");
+  const mWrap=$("masterCatWrap");
+
+  if(curCat==="Master Inventory"){
+    grid.classList.add("hidden");
+    mWrap.classList.remove("hidden");
+    renderMasterCatalogTab();
+    return;
+  }
+
+  grid.classList.remove("hidden");
+  mWrap.classList.add("hidden");
+  grid.textContent="";
+
   const q=($("pSearch").value||"").trim().toLowerCase();
+
+  // Render Product Groups if viewing All or Product Groups
+  const showGroups=(curCat==="All"||curCat==="Product Groups");
+  const matchedGroups=showGroups?productGroups.filter(g=>{
+    if(g.status==="Archived")return false;
+    if(q&&!`${g.name} ${g.id} ${g.category} ${g.specs} ${(g.accessories||[]).map(a=>a.itemName+" "+a.itemCode).join(" ")}`.toLowerCase().includes(q))return false;
+    return true;
+  }):[];
+
+  matchedGroups.forEach(g=>{
+    const buildable=groupBuildableCount(g);
+    const bBadge=buildable===null?"":(buildable>0
+      ?`<span class="stock-pill stock-ok">Buildable: ${buildable} Kit${buildable===1?"":"s"}</span>`
+      :`<span class="stock-pill stock-out">Short Stock</span>`);
+    const card=document.createElement("div");card.className="pcard";
+    card.style.borderColor="#5eead4";
+    card.innerHTML=`
+      <div class="pcard-img-wrap" style="background:linear-gradient(135deg,#f0fdfa,#ccfbf1)">
+        <span class="pcard-badge" style="background:#0f766e">Product Group · ${esc(g.id)}</span>
+        <img class="pcard-img" src="${esc(fallbackImg(g.category))}" alt="${esc(g.name)}">
+        <span class="pcard-price-tag">${Number(g.price)>0?fmtMoney(g.price):"On Request"}</span>
+      </div>
+      <div class="pcard-body">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <h3 class="pcard-title">${esc(g.name)}</h3>
+          ${bBadge}
+        </div>
+        <div class="pcard-pow">${esc(g.category)} · ${(g.accessories||[]).length} Included Items · HSN ${esc(g.hsn||"90221410")} · GST ${g.gst||5}%</div>
+        <div class="pg-acc-list">
+          ${(g.accessories||[]).map(a=>{
+            const m=findMasterItem(a);
+            return `<div class="pg-acc-item">
+              <span><b>${fmtQty(a.qtyPerKit)}×</b> ${esc(a.itemName)} <small>${esc(a.itemCode||"")}</small></span>
+              ${m?stockPillHtml(m.availStock,a.qtyPerKit):`<small>Manual</small>`}
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+      <div class="pcard-foot">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn sm p" data-guse="QUO" type="button">+ Quote</button>
+          <button class="btn sm" data-guse="INV" type="button">+ Invoice</button>
+          <button class="btn sm" data-guse="DC" type="button">+ DC</button>
+        </div>
+        <div style="display:flex;gap:5px">
+          <button class="btn sm" data-gedit="1" type="button">Edit</button>
+          <button class="btn sm d" data-gdel="1" type="button">Delete</button>
+        </div>
+      </div>`;
+    card.querySelectorAll("[data-guse]").forEach(btn=>{
+      btn.onclick=()=>addGroupToDoc(g,btn.dataset.guse);
+    });
+    card.querySelector("[data-gedit]").onclick=()=>openGroupDialog(g);
+    card.querySelector("[data-gdel]").onclick=()=>{
+      productGroups=productGroups.filter(x=>x.id!==g.id);
+      saveLocalJson(GROUPS_STORAGE_KEY,productGroups);
+      refreshDatalist();
+      renderProducts();
+      toast(`Removed Product Group "${g.name}"`);
+    };
+    grid.appendChild(card);
+  });
+
+  if(curCat==="Product Groups"){
+    if(!matchedGroups.length){
+      grid.innerHTML=`<div style="grid-column:1/-1;text-align:center;padding:44px;color:var(--mu)">
+        No saved Product Groups yet.<br><br>
+        <button class="btn p" id="emptyNewGrpBtn" type="button">🧩 + Create Your First Product Group</button>
+      </div>`;
+      const nb=$("emptyNewGrpBtn");if(nb)nb.onclick=()=>openGroupDialog();
+    }
+    return;
+  }
+
   const list=products.filter(p=>{
     if(curCat!=="All"&&p.category!==curCat)return false;
     if(q&&!`${p.name} ${p.category} ${p.power} ${p.kv} ${p.ma} ${p.specs} ${p.applications}`.toLowerCase().includes(q))return false;
     return true;
   });
 
-  const grid=$("prodGrid");grid.textContent="";
-  if(!list.length){
+  if(!list.length&&!matchedGroups.length){
     grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--mu)">No matching products found.</div>';
     return;
   }
 
   list.forEach(p=>{
     const imgSrc=p.image||fallbackImg(p.category);
+    const linkedGrp=productGroups.find(g=>g.status!=="Archived"&&g.baseProductId===p.id);
     const card=document.createElement("div");card.className="pcard";
     card.innerHTML=`
       <div class="pcard-img-wrap">
@@ -636,6 +1659,7 @@ function renderProducts(){
       <div class="pcard-body">
         <h3 class="pcard-title">${esc(p.name)}</h3>
         <div class="pcard-pow">${esc(p.power)} · HSN ${esc(p.hsn||"90221410")} · GST ${p.gst||5}%</div>
+        ${linkedGrp?`<div style="margin-bottom:8px"><span class="stock-pill stock-ok">🧩 Default Bundle: ${esc(linkedGrp.name)} (${(linkedGrp.accessories||[]).length} items)</span></div>`:""}
         <div class="spec-grid">
           <div class="spec-item"><small>kV Range</small><span>${esc(p.kv||"-")}</span></div>
           <div class="spec-item"><small>mA Range</small><span>${esc(p.ma||"-")}</span></div>
@@ -648,30 +1672,186 @@ function renderProducts(){
         </div>
       </div>
       <div class="pcard-foot">
-        <button class="btn sm p" data-use="QUO" type="button">+ Quotation</button>
-        <button class="btn sm" data-use="PI" type="button">+ PI</button>
+        <button class="btn sm p" data-use="QUO" type="button">+ Quote</button>
         <button class="btn sm" data-use="INV" type="button">+ Invoice</button>
-        <button class="btn sm" data-use="PO" type="button">+ PO</button>
+        <button class="btn sm" data-use="DC" type="button">+ DC</button>
+        <button class="btn sm ac" data-bundle="1" type="button">🧩 ${linkedGrp?"Edit Kit":"Kit"}</button>
       </div>`;
     card.querySelectorAll("[data-use]").forEach(btn=>{
-      btn.onclick=()=>addProductToDoc(p, btn.dataset.use);
+      btn.onclick=()=>addProductToDoc(p,btn.dataset.use);
     });
+    card.querySelector("[data-bundle]").onclick=()=>{
+      if(linkedGrp)openGroupDialog(linkedGrp);
+      else openGroupDialog(null,{name:`${p.name} — Complete Kit`,category:p.category,baseProductId:p.id,hsn:p.hsn||"90221410",gst:Number(p.gst)||5,price:Number(p.price)||0,specs:p.specs||""});
+    };
     grid.appendChild(card);
   });
 }
 
+function renderMasterCatalogTab(){
+  const wrap=$("masterCatWrap");
+  const q=($("pSearch").value||"").trim().toLowerCase();
+  const cats=["All",...Array.from(new Set(masterItems.map(m=>m.category||"Uncategorized"))).sort()];
+  const list=masterItems.filter(m=>{
+    if(masterCatState.cat!=="All"&&(m.category||"Uncategorized")!==masterCatState.cat)return false;
+    if(masterCatState.inStockOnly&&m.availStock<=0)return false;
+    if(q&&!`${m.name} ${m.itemCode} ${m.stockCode} ${m.barCode} ${m.hsn} ${m.category} ${m.location}`.toLowerCase().includes(q))return false;
+    return true;
+  });
+
+  const selCount=masterCatState.selected.size;
+  wrap.innerHTML=`
+    <div class="master-cat-bar">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <b style="color:var(--brand)">All Master Inventory (${list.length} / ${masterItems.length})</b>
+        <select id="mcCatSel" style="width:auto;background:#fff">
+          ${cats.map(c=>`<option value="${esc(c)}" ${c===masterCatState.cat?"selected":""}>${esc(c)}</option>`).join("")}
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-size:12px;color:var(--tx)">
+          <input type="checkbox" id="mcInStock" ${masterCatState.inStockOnly?"checked":""} style="width:auto"> In Stock Only
+        </label>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <span class="sel-summary">${selCount} selected</span>
+        <button class="btn sm" id="mcAddLines" type="button" ${selCount?"":"disabled"}>+ Add to Invoice</button>
+        <button class="btn sm ac" id="mcGroupBill" type="button" ${selCount?"":"disabled"}>🧩 Group into Doc</button>
+        <button class="btn sm p" id="mcSaveGroup" type="button" ${selCount?"":"disabled"}>💾 Save Group Template</button>
+      </div>
+    </div>
+    <div style="overflow:auto;max-height:62vh">
+      <table class="picker-tbl">
+        <thead>
+          <tr>
+            <th style="width:34px"></th>
+            <th>Item Name &amp; Code</th>
+            <th>Category</th>
+            <th>Stock Code / Bar Code</th>
+            <th>HSN</th>
+            <th>Available</th>
+            <th style="width:76px">Qty</th>
+            <th>Quick Add</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list.length?list.map(m=>{
+            const sel=masterCatState.selected.has(m.key);
+            const qty=sel?masterCatState.selected.get(m.key):1;
+            return `<tr class="${sel?"sel":""}">
+              <td><input type="checkbox" data-mc-chk="${esc(m.key)}" ${sel?"checked":""}></td>
+              <td><b>${esc(m.name)}</b><div style="font-size:10.5px;color:var(--mu)">${esc(m.itemCode||"-")}${m.location&&m.location!=="-"?" · "+esc(m.location):""}</div></td>
+              <td style="font-size:11px;color:var(--mu)">${esc(m.category||"-")}</td>
+              <td style="font-size:11px;font-family:monospace">${esc(m.stockCode&&m.stockCode!=="-"?m.stockCode:"-")}</td>
+              <td style="font-size:11px">${esc(m.hsn||"-")}</td>
+              <td>${stockPillHtml(m.availStock,sel?qty:0)} <small style="color:var(--mu)">${esc(m.unit)}</small></td>
+              <td><input type="number" step="0.01" min="0.01" data-mc-qty="${esc(m.key)}" value="${qty}" ${sel?"":"disabled"}></td>
+              <td>
+                <div style="display:flex;gap:4px">
+                  <button class="btn sm" data-mc-use="${esc(m.key)}" data-doc="INV" type="button">INV</button>
+                  <button class="btn sm" data-mc-use="${esc(m.key)}" data-doc="DC" type="button">DC</button>
+                  <button class="btn sm" data-mc-use="${esc(m.key)}" data-doc="QUO" type="button">QUO</button>
+                </div>
+              </td>
+            </tr>`;
+          }).join(""):`<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--mu)">No items found. Click Sync on Document Studio to fetch live Master Inventory.</td></tr>`}
+        </tbody>
+      </table>
+    </div>`;
+
+  $("mcCatSel").onchange=(e)=>{masterCatState.cat=e.target.value;renderMasterCatalogTab()};
+  $("mcInStock").onchange=(e)=>{masterCatState.inStockOnly=e.target.checked;renderMasterCatalogTab()};
+
+  wrap.querySelectorAll("[data-mc-chk]").forEach(chk=>{
+    chk.onchange=()=>{
+      if(chk.checked)masterCatState.selected.set(chk.dataset.mcChk,1);
+      else masterCatState.selected.delete(chk.dataset.mcChk);
+      renderMasterCatalogTab();
+    };
+  });
+  wrap.querySelectorAll("[data-mc-qty]").forEach(inp=>{
+    inp.oninput=()=>{masterCatState.selected.set(inp.dataset.mcQty,Math.max(0.01,Number(inp.value)||1))};
+  });
+  wrap.querySelectorAll("[data-mc-use]").forEach(btn=>{
+    btn.onclick=()=>{
+      const m=masterItems.find(x=>x.key===btn.dataset.mcUse);
+      if(!m)return;
+      const targetDoc=DOC_TYPES.find(d=>d.id===btn.dataset.doc)||DOC_TYPES[0];
+      const line=masterToLineItem(m,1);
+      if(items.length===1&&(!items[0].desc||items[0].isDefault))items=[line];
+      else items.push(line);
+      selectDoc(targetDoc);renderItemsEditor();renderStockDeductionBox();renderPreview();switchMode("docs");
+      toast(`Added ${m.name} to ${targetDoc.label}`);
+    };
+  });
+
+  const getMcChosen=()=>{
+    const res=[];
+    masterCatState.selected.forEach((qty,k)=>{const m=masterItems.find(x=>x.key===k);if(m)res.push({master:m,qty})});
+    return res;
+  };
+  $("mcAddLines").onclick=()=>{
+    const ch=getMcChosen();if(!ch.length)return;
+    const lines=ch.map(({master,qty})=>masterToLineItem(master,qty));
+    if(items.length===1&&(!items[0].desc||items[0].isDefault))items=lines;
+    else items.push(...lines);
+    masterCatState.selected.clear();
+    selectDoc(DOC_TYPES.find(d=>d.id==="INV")||DOC_TYPES[0]);
+    renderItemsEditor();renderStockDeductionBox();renderPreview();switchMode("docs");
+    toast(`Added ${lines.length} items to Tax Invoice`);
+  };
+  $("mcGroupBill").onclick=()=>{
+    const ch=getMcChosen();if(!ch.length)return;
+    const grp={
+      desc:`${ch[0].master.name}${ch.length>1?" + "+(ch.length-1)+" Accessories":""}`,
+      specs:`• Bundled ${ch.length} items from Master Inventory`,
+      image:"",hsn:ch[0].master.hsn||"90221410",serial:"",qty:1,unit:"Set",rate:0,gst:5,
+      isGroup:true,showAccessories:true,deduct:true,
+      accessories:ch.map(({master,qty})=>toAccessoryEntry(master,qty))
+    };
+    if(items.length===1&&(!items[0].desc||items[0].isDefault))items=[grp];
+    else items.push(grp);
+    masterCatState.selected.clear();
+    renderItemsEditor();renderStockDeductionBox();renderPreview();switchMode("docs");
+    toast(`Grouped ${ch.length} items as one Product on ${curDoc.label}`);
+  };
+  $("mcSaveGroup").onclick=()=>{
+    const ch=getMcChosen();if(!ch.length)return;
+    openGroupDialog(null,{name:"",accessories:ch.map(({master,qty})=>toAccessoryEntry(master,qty))});
+  };
+}
+
 function addProductToDoc(p, docId){
   const targetDoc=DOC_TYPES.find(d=>d.id===docId)||DOC_TYPES[0];
-  const newItem={
-    desc:p.name, specs:p.specs||"", image:p.image||fallbackImg(p.category),
-    hsn:p.hsn||"90221410", serial:"", qty:1, unit:"Nos", rate:Number(p.price)||0, gst:Number(p.gst)||5
-  };
+  const linkedGrp=productGroups.find(g=>g.status!=="Archived"&&g.baseProductId===p.id);
+  const newItem=linkedGrp
+    ?Object.assign(groupTemplateToLineItem(linkedGrp,1),{
+      desc:p.name,specs:p.specs||linkedGrp.specs||"",image:p.image||fallbackImg(p.category),
+      hsn:p.hsn||linkedGrp.hsn||"90221410",rate:Number(p.price)||Number(linkedGrp.price)||0,gst:Number(p.gst)||5
+    })
+    :{
+      desc:p.name, specs:p.specs||"", image:p.image||fallbackImg(p.category),
+      hsn:p.hsn||"90221410", serial:"", qty:1, unit:"Nos", rate:Number(p.price)||0, gst:Number(p.gst)||5,
+      isGroup:false, showAccessories:true, deduct:true, accessories:[]
+    };
   if(items.length===1&&(!items[0].desc||items[0].isDefault)){items=[newItem]}else{items.push(newItem)}
   selectDoc(targetDoc);
   renderItemsEditor();
+  renderStockDeductionBox();
   renderPreview();
   switchMode("docs");
-  toast(`Added ${p.name} to ${targetDoc.label}`);
+  toast(`Added ${p.name}${linkedGrp?" (with "+linkedGrp.accessories.length+" kit accessories)":""} to ${targetDoc.label}`);
+}
+
+function addGroupToDoc(g, docId){
+  const targetDoc=DOC_TYPES.find(d=>d.id===docId)||DOC_TYPES[0];
+  const newItem=groupTemplateToLineItem(g,1);
+  if(items.length===1&&(!items[0].desc||items[0].isDefault))items=[newItem];
+  else items.push(newItem);
+  selectDoc(targetDoc);
+  renderItemsEditor();
+  renderStockDeductionBox();
+  renderPreview();
+  switchMode("docs");
+  toast(`Added Product Group "${g.name}" (${g.accessories.length} items) to ${targetDoc.label}`);
 }
 
 /* ================= ADD NEW PRODUCT ================= */
@@ -716,19 +1896,116 @@ $("pSave").onclick=async()=>{
   btn.disabled=false;btn.textContent="☁ Save Product to Sheet";
 };
 
-/* ================= SAVE DOCUMENT TO GOOGLE SHEETS ================= */
+/* ================= SAVE DOCUMENT + AUTO STOCK DEDUCTION ================= */
+async function executeStockDeduction(docNo,party,docDate,plan){
+  if(!plan.lines.length)return {updatedMaster:0,loggedOutward:0};
+  const fy=(()=>{
+    const d=docDate?new Date(docDate):new Date();
+    const yr=d.getFullYear(), m=d.getMonth()+1;
+    const s=m>=4?yr:yr-1;
+    return String(s).slice(-2)+"-"+String(s+1).slice(-2);
+  })();
+
+  // 1. Batch-update Master Inventory rows (preserves every unrelated column!)
+  const updates=[];
+  const updatedLocal=[];
+  Object.keys(plan.byMasterKey).forEach(key=>{
+    const m=masterItems.find(x=>x.key===key);
+    if(!m||!m.sheetRow||!Array.isArray(m.rawRow))return;
+    const deductQty=plan.byMasterKey[key];
+    const rowCopy=m.rawRow.slice();
+    while(rowCopy.length<masterHeaders.length)rowCopy.push("");
+
+    const nextAvail=Math.max(0,Math.round((m.availStock-deductQty)*100)/100);
+    if(masterCols.avail>=0){
+      rowCopy[masterCols.avail]=Number.isInteger(nextAvail)?String(nextAvail):nextAvail.toFixed(2);
+    }
+    if(masterCols.status>=0){
+      rowCopy[masterCols.status]=nextAvail>0?"IN":"OUT";
+    }
+    if(masterCols.outward>=0){
+      const curOut=String(rowCopy[masterCols.outward]||"").trim();
+      if(isNumericString(curOut)){
+        const nextOut=Math.round(((parseFloat(curOut)||0)+deductQty)*100)/100;
+        rowCopy[masterCols.outward]=String(nextOut);
+      }else{
+        rowCopy[masterCols.outward]="Yes";
+      }
+    }
+    if(masterCols.issuedTo>=0){
+      const note=`${docNo}${party?" · "+party:""}`;
+      rowCopy[masterCols.issuedTo]=note.slice(0,120);
+    }
+    updates.push({row:m.sheetRow,values:rowCopy});
+    updatedLocal.push({m,nextAvail,rowCopy});
+  });
+
+  let updatedMaster=0;
+  if(updates.length){
+    await api({action:"batchUpdate",sheet:"Master Inventory",updates,passcode:pass});
+    updatedMaster=updates.length;
+    updatedLocal.forEach(({m,nextAvail,rowCopy})=>{
+      m.availStock=nextAvail;
+      m.status=nextAvail>0?"IN":"OUT";
+      m.rawRow=rowCopy;
+    });
+  }
+
+  // 2. Log each individual line & group accessory to Outward Issue Log for ISO 13485 traceability
+  let seq=parseInt(localStorage.getItem("smd_out_seq_"+fy)||"1",10);
+  let loggedOutward=0;
+  for(const ln of plan.lines){
+    const issId=`ISS/${fy}/${String(seq++).padStart(3,"0")}`;
+    const qaOk=(ln.master&&/quarantine|reject|ncr/i.test(ln.master.qaStatus||""))?"No":"Yes";
+    const outRow=[
+      issId,
+      docDate||new Date().toISOString().slice(0,10),
+      ln.itemCode||"-",
+      ln.itemName||"-",
+      ln.stockCode||"-",
+      ln.serial||"-",
+      ln.qty,
+      ln.unit||"Nos",
+      docNo,
+      ln.groupName||ln.itemName||"-",
+      "Document Studio",
+      party||"-",
+      qaOk,
+      ln.sourceType==="group"
+        ?`Deducted via ${curDoc.id} ${docNo} [Group: ${ln.groupName}]`
+        :`Deducted via ${curDoc.id} ${docNo}`
+    ];
+    await api({action:"append",sheet:"Outward Issue Log",values:outRow,passcode:pass});
+    loggedOutward++;
+  }
+  localStorage.setItem("smd_out_seq_"+fy,String(seq));
+
+  deductedDocs[docNo]={date:docDate||new Date().toISOString().slice(0,10),count:plan.lines.length,docType:curDoc.id};
+  saveLocalJson(DEDUCTED_STORAGE_KEY,deductedDocs);
+  deductOverrideForDoc=null;
+
+  return {updatedMaster,loggedOutward};
+}
+
 async function saveToSheet(){
   const docNo=$("fDocNo").value.trim(), party=$("fParty").value.trim();
+  const docDate=$("fDate").value||new Date().toISOString().slice(0,10);
   if(!docNo){toast("Enter a Document No.",true);return}
   if(!party){toast("Enter Party / Customer Name.",true);return}
   if(!pass)await ensurePasscode();
   if(!pass)return;
 
-  const itemSummary=items.filter(i=>i.desc.trim())
-    .map(i=>`${i.desc.trim()}${i.serial?" [S/N: "+i.serial.trim()+"]":""} (${i.qty} ${i.unit})`).join(" | ");
+  const itemSummary=items.filter(i=>i.desc.trim()).map(i=>{
+    const base=`${i.desc.trim()}${i.serial?" [S/N: "+i.serial.trim()+"]":""} (${fmtQty(i.qty)} ${i.unit})`;
+    if(i.isGroup&&i.accessories&&i.accessories.length){
+      const accTxt=i.accessories.map(a=>`${fmtQty((Number(a.qtyPerKit)||0)*(Number(i.qty)||0))}× ${a.itemName}${a.stockCode?" ["+a.stockCode+"]":""}`).join(", ");
+      return `${base} {Includes: ${accTxt}}`;
+    }
+    return base;
+  }).join(" | ");
 
   const rowValues=[
-    docNo, curDoc.id, $("fDate").value||"", party,
+    docNo, curDoc.id, docDate, party,
     $("fGstin").value.trim().toUpperCase()||"-",
     $("fContact").value.trim()||"-",
     $("fRef1").value.trim()||"-",
@@ -745,12 +2022,25 @@ async function saveToSheet(){
     ($("fBonus").value?($("fBonus").value+" | "):"")+$("fTerms").value.replace(/\n+/g," ; ").slice(0,220)
   ];
 
+  const plan=buildStockDeductionPlan();
+  const alreadyDeducted=Boolean(deductedDocs[docNo])&&deductOverrideForDoc!==docNo;
+  const shouldDeduct=deductEnabled&&plan.lines.length>0&&!alreadyDeducted;
+
   const btn=$("bSaveSheet");btn.disabled=true;btn.textContent="Saving…";
   try{
     await api({action:"append",sheet:"Document Log",values:rowValues,passcode:pass});
     try{sessionStorage.setItem("pc",pass)}catch(e){}
+
+    let msg=`Saved ${docNo} to Document Log`;
+    if(shouldDeduct){
+      btn.textContent="Deducting Stock…";
+      const dRes=await executeStockDeduction(docNo,party,docDate,plan);
+      msg+=` & deducted ${dRes.updatedMaster} Master SKU${dRes.updatedMaster===1?"":"s"} (${dRes.loggedOutward} Outward log${dRes.loggedOutward===1?"":"s"})`;
+      renderItemsEditor();
+      renderStockDeductionBox();
+    }
     getSeq(curDoc.id,true);
-    toast(`Saved ${docNo} to Google Sheets (Document Log)`);
+    toast(msg);
   }catch(e){
     if(/passcode/i.test(e.message)){pass="";try{sessionStorage.removeItem("pc")}catch(x){}}
     toast("Save failed: "+e.message,true);
@@ -780,8 +2070,9 @@ async function openSavedLog(){
 /* ================= LIVE SYNC & BOOTSTRAP ================= */
 function refreshDatalist(){
   const opts=[
+    ...productGroups.filter(g=>g.status!=="Archived").map(g=>`<option value="${esc(g.name)}">`),
     ...products.map(p=>`<option value="${esc(p.name)}">`),
-    ...syncedItems.map(x=>`<option value="${esc(x.label)}">`)
+    ...masterItems.map(x=>`<option value="${esc(x.label)}">`)
   ];
   $("itemList").innerHTML=opts.join("");
 }
@@ -789,10 +2080,11 @@ function refreshDatalist(){
 async function syncSheets(){
   toast("Syncing with Google Sheets…");
   const safeList=s=>api({action:"list",sheet:s}).catch(()=>null);
-  const [pRes,mRes,vRes]=await Promise.all([
+  const [pRes,mRes,vRes,gRes]=await Promise.all([
     safeList("Products Catalog"),
     safeList("Master Inventory"),
-    safeList("Approved Vendor List (AVL)")
+    safeList("Approved Vendor List (AVL)"),
+    safeList("Product Groups")
   ]);
 
   // Merge Google Sheet products while preserving local image paths from products.json
@@ -811,14 +2103,94 @@ async function syncSheets(){
       }));
     }
   }
+
+  // Full Master Inventory (preserves exact row number & raw cells for safe stock deduction)
   if(mRes&&mRes.values&&mRes.values.length>1){
-    const h=mRes.values[0].map(s=>String(s).trim().toLowerCase());
-    const iName=h.indexOf("item name"),iHsn=h.findIndex(x=>x.includes("hsn")),iCode=h.indexOf("stock code"),iUom=h.indexOf("uom");
-    syncedItems=mRes.values.slice(1).filter(r=>r[iName]).map(r=>({
-      name:r[iName],hsn:r[iHsn]||"",serial:r[iCode]||"",unit:r[iUom]||"Nos",
-      label:`${r[iName]}${r[iCode]&&r[iCode]!=="-"?" ["+r[iCode]+"]":""}`
-    }));
+    masterHeaders=mRes.values[0].map(s=>String(s||"").trim());
+    const hLow=masterHeaders.map(s=>s.toLowerCase());
+    const findIdx=(fn)=>hLow.findIndex(fn);
+    masterCols={
+      sr:findIdx(x=>x==="sr.no"||x==="sr no"),
+      itemCode:findIdx(x=>x==="item code"),
+      name:findIdx(x=>x==="item name"),
+      category:findIdx(x=>x==="category"),
+      hsn:findIdx(x=>x.includes("hsn")),
+      uom:findIdx(x=>x==="uom"||x==="unit"),
+      stockCode:findIdx(x=>x==="stock code"),
+      barCode:findIdx(x=>x==="bar code"||x==="barcode"),
+      location:findIdx(x=>x.includes("stock location")),
+      inward:findIdx(x=>x==="inward"),
+      outward:findIdx(x=>x==="outward"),
+      avail:findIdx(x=>x.includes("available stock")),
+      status:findIdx(x=>x==="stock status"),
+      batch:findIdx(x=>x.includes("batch")||x.includes("serial")),
+      qa:findIdx(x=>x.includes("qa release")),
+      issuedTo:findIdx(x=>x.includes("issued to")),
+      remarks:findIdx(x=>x==="remarks")
+    };
+    const headerRow=Number(mRes.headerRow)||2;
+    masterItems=[];
+    mRes.values.slice(1).forEach((r,idx)=>{
+      const name=String(r[masterCols.name]||"").trim();
+      const ic=String(r[masterCols.itemCode]||"").trim();
+      if(!name&&!ic)return;
+      if(/^total$/i.test(String(r[0]||"").trim()))return;
+      const sheetRow=headerRow+1+idx;
+      const sc=masterCols.stockCode>=0?String(r[masterCols.stockCode]||"").trim():"";
+      const avail=masterCols.avail>=0?parseNumericStrict(r[masterCols.avail]):0;
+      masterItems.push({
+        key:`m_${sheetRow}`,
+        sheetRow,
+        rawRow:r.slice(),
+        itemCode:ic,
+        name:name||ic,
+        category:masterCols.category>=0?(String(r[masterCols.category]||"").trim()||"Uncategorized"):"Uncategorized",
+        hsn:masterCols.hsn>=0?String(r[masterCols.hsn]||"").trim():"",
+        unit:masterCols.uom>=0?(String(r[masterCols.uom]||"").trim()||"Nos"):"Nos",
+        stockCode:sc,
+        barCode:masterCols.barCode>=0?String(r[masterCols.barCode]||"").trim():"",
+        location:masterCols.location>=0?String(r[masterCols.location]||"").trim():"",
+        availStock:avail,
+        status:masterCols.status>=0?String(r[masterCols.status]||"").trim():(avail>0?"IN":"OUT"),
+        batch:masterCols.batch>=0?String(r[masterCols.batch]||"").trim():"",
+        qaStatus:masterCols.qa>=0?String(r[masterCols.qa]||"").trim():"",
+        label:`${name||ic}${sc&&sc!=="-"?" ["+sc+"]":(ic?" ["+ic+"]":"")}`
+      });
+    });
   }
+
+  // Merge Product Groups from Google Sheets (if deployed) with localStorage
+  if(gRes&&gRes.values&&gRes.values.length>1){
+    const gHeaderRow=Number(gRes.headerRow)||1;
+    const sheetGroups=[];
+    gRes.values.slice(1).forEach((r,idx)=>{
+      if(!r[0]||!r[1])return;
+      let accs=[];
+      try{accs=JSON.parse(r[8]||"[]")}catch(e){}
+      if(!Array.isArray(accs))accs=[];
+      sheetGroups.push({
+        id:String(r[0]).trim(),
+        name:String(r[1]).trim(),
+        category:String(r[2]||"Accessories").trim(),
+        baseProductId:String(r[3]||"").trim(),
+        hsn:String(r[4]||"90221410").trim(),
+        gst:parseFloat(String(r[5]||"5").replace("%",""))||5,
+        price:parseFloat(String(r[6]||"0").replace(/[^0-9.]/g,""))||0,
+        specs:String(r[7]||""),
+        accessories:accs.map(a=>Object.assign({qtyPerKit:1,deduct:true},a)),
+        status:String(r[9]||"Active").trim(),
+        updatedAt:String(r[10]||"").trim(),
+        sheetRow:gHeaderRow+1+idx
+      });
+    });
+    if(sheetGroups.length){
+      const map=new Map(productGroups.map(g=>[g.id,g]));
+      sheetGroups.forEach(sg=>map.set(sg.id,sg));
+      productGroups=Array.from(map.values());
+      saveLocalJson(GROUPS_STORAGE_KEY,productGroups);
+    }
+  }
+
   if(vRes&&vRes.values&&vRes.values.length>1){
     const h=vRes.values[0].map(s=>String(s).trim().toLowerCase());
     const iName=h.indexOf("vendor name"),iGstin=h.findIndex(x=>x.includes("gstin")),iCont=h.findIndex(x=>x.includes("contact")),iLoc=h.indexOf("location");
@@ -827,13 +2199,20 @@ async function syncSheets(){
     }));
     $("vendorList").innerHTML=syncedVendors.map(v=>`<option value="${esc(v.name)}">`).join("");
   }
+
   refreshDatalist();
+  renderItemsEditor();
+  renderStockDeductionBox();
   renderProducts();
-  toast(`Synced ${products.length} products, ${syncedItems.length} stock items & ${syncedVendors.length} vendors`);
+  toast(`Synced ${products.length} products, ${productGroups.length} groups, ${masterItems.length} stock items & ${syncedVendors.length} vendors`);
 }
 
 async function init(){
   try{
+    productGroups=loadLocalJson(GROUPS_STORAGE_KEY,[]);
+    deductedDocs=loadLocalJson(DEDUCTED_STORAGE_KEY,{});
+    if(!Array.isArray(productGroups))productGroups=[];
+
     const [cRes,pRes]=await Promise.all([
       fetch("assets/data/company.json").then(r=>r.json()),
       fetch("assets/data/products.json").then(r=>r.json())
@@ -848,7 +2227,7 @@ async function init(){
     $("catBrandLogo").src=CFG.logos.brandLogo;
 
     const p0=products[2]||products[0];
-    items=[{desc:p0.name, specs:p0.specs, image:p0.image, hsn:p0.hsn, serial:"", qty:1, unit:"Nos", rate:p0.price, gst:p0.gst, isDefault:true}];
+    items=[{desc:p0.name, specs:p0.specs, image:p0.image, hsn:p0.hsn, serial:"", qty:1, unit:"Nos", rate:p0.price, gst:p0.gst, isDefault:true, isGroup:false, showAccessories:true, deduct:true, accessories:[]}];
 
     $("fDate").value=new Date().toISOString().slice(0,10);
     refreshDatalist();
@@ -869,17 +2248,50 @@ $("fParty").oninput=()=>{
   }
   renderPreview();
 };
-["fDocNo","fDate","fRef1","fCustId","fRef2","fVehicle","fPurpose","fGstin","fContact","fAddr","fTaxMode","fDiscount","fFreight","fStatus","fShowImg","fBonus","fTerms"].forEach(id=>{
+$("fDocNo").oninput=()=>{renderStockDeductionBox();renderPreview()};
+["fDate","fRef1","fCustId","fRef2","fVehicle","fPurpose","fGstin","fContact","fAddr","fTaxMode","fDiscount","fFreight","fStatus","fShowImg","fBonus","fTerms"].forEach(id=>{
   $(id).oninput=renderPreview;
 });
 $("pSearch").oninput=renderProducts;
-$("bAddItem").onclick=()=>{items.push({desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5});renderItemsEditor();renderPreview()};
-$("bNextNo").onclick=()=>{$("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,true);renderPreview();toast("Incremented document number")};
+$("bPickMaster").onclick=()=>openMasterPicker("bill",-1);
+$("bAddGroup").onclick=()=>{
+  const grp={
+    desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Set",rate:0,gst:5,
+    isGroup:true,showAccessories:true,deduct:true,accessories:[]
+  };
+  if(items.length===1&&(!items[0].desc||items[0].isDefault))items=[grp];
+  else items.push(grp);
+  renderItemsEditor();renderStockDeductionBox();renderPreview();
+  toast("Added a separate Product Group / Kit to this bill. Load a template or pick accessories!");
+};
+$("bAddItem").onclick=()=>{
+  items.push({desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5,isGroup:false,showAccessories:true,deduct:true,accessories:[]});
+  renderItemsEditor();renderStockDeductionBox();renderPreview();
+};
+$("bNextNo").onclick=()=>{
+  $("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,true);
+  deductOverrideForDoc=null;
+  renderStockDeductionBox();renderPreview();toast("Incremented document number");
+};
 $("bSaveSheet").onclick=saveToSheet;
 $("bLog").onclick=openSavedLog;
 $("logClose").onclick=()=>$("logDlg").close();
 $("bPrint").onclick=()=>window.print();
 $("bSync").onclick=syncSheets;
+
+// Master picker modal wiring
+$("mpClose").onclick=()=>$("masterPickerDlg").close();
+$("mpCancel").onclick=()=>$("masterPickerDlg").close();
+$("mpSearch").oninput=renderMasterPickerRows;
+$("mpInStockOnly").onchange=renderMasterPickerRows;
+$("mpClearSel").onclick=()=>{pickerState.selected.clear();renderMasterPickerRows()};
+
+// Group template dialog wiring
+$("bNewGroup").onclick=()=>openGroupDialog();
+$("gdClose").onclick=()=>$("groupDlg").close();
+$("gdCancel").onclick=()=>$("groupDlg").close();
+$("gdAddAccBtn").onclick=()=>openMasterPicker("template_add",-1);
+$("gdSaveBtn").onclick=saveGroupTemplate;
 
 init();
 </script>

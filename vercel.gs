@@ -15,6 +15,7 @@ const SHEET_CONFIG = {
   'Stock Summary & ROP':        { headerKey: 'Item Code',  readOnly: true  },
   'Document Log':               { headerKey: 'Doc No.',    readOnly: false },
   'Products Catalog':           { headerKey: 'Product ID', readOnly: false },
+  'Product Groups':             { headerKey: 'Group ID',   readOnly: false },
   'Service Log':                { headerKey: 'Report No.', readOnly: false }
 };
 
@@ -35,6 +36,11 @@ const AUTO_CREATE_HEADERS = {
     'Product ID', 'Product Name', 'Category', 'Power Rating', 'kV Range',
     'mA Range', 'Focal Spot', 'UI / Console', 'Key Features', 'Applications',
     'Full Specs', 'HSN Code', 'GST Rate', 'Unit Price', 'Status'
+  ],
+  'Product Groups': [
+    'Group ID', 'Group Name', 'Category', 'Base Product ID', 'HSN Code',
+    'GST Rate', 'Unit Price', 'Description / Specs', 'Accessories JSON',
+    'Status', 'Updated At'
   ]
 };
 
@@ -525,25 +531,33 @@ function syncBarcodesAndTabs() {
 
     if (mIdx['Outward'] >= 0 && mIdx['Inward'] >= 0) {
       const hasAnyOutwardLog = outLog.rows.some(function (or) { return !isBlankRow(or) && !isTotalRow(or); });
-      const inwardVal = parseFloat(String(rowCopy[mIdx['Inward']] || '0').replace(/[^0-9.-]/g, '')) || 0;
-      const existingOut = parseFloat(String(rowCopy[mIdx['Outward']] || '0').replace(/[^0-9.-]/g, '')) || 0;
-      if (issued > 0 || (hasAnyOutwardLog && existingOut > 0 && !issuedByStock[scUpper] && !issuedUnscopedByItem[icUpper])) {
-        const availVal = Math.max(0, inwardVal - issued);
-        if (String(rowCopy[mIdx['Outward']]) !== String(issued)) {
-          rowCopy[mIdx['Outward']] = String(issued);
-          changed = true;
-        }
-        if (mIdx['Available Stock'] >= 0 && String(rowCopy[mIdx['Available Stock']]) !== String(availVal)) {
-          rowCopy[mIdx['Available Stock']] = String(availVal);
-          changed = true;
-        }
-        if (mIdx['Stock Status'] >= 0) {
-          const nextSt = availVal > 0 ? 'IN' : 'OUT';
-          if (rowCopy[mIdx['Stock Status']] !== nextSt) {
-            rowCopy[mIdx['Stock Status']] = nextSt;
+      const rawInward = String(rowCopy[mIdx['Inward']] || '').trim();
+      const rawOutward = String(rowCopy[mIdx['Outward']] || '').trim();
+      const inwardIsNumeric = /^\s*-?\d+(\.\d+)?\s*$/.test(rawInward);
+      const outwardIsNumeric = /^\s*-?\d+(\.\d+)?\s*$/.test(rawOutward);
+      if (inwardIsNumeric) {
+        const inwardVal = parseFloat(rawInward) || 0;
+        const existingOut = outwardIsNumeric ? (parseFloat(rawOutward) || 0) : 0;
+        if (issued > 0 || (hasAnyOutwardLog && existingOut > 0 && !issuedByStock[scUpper] && !issuedUnscopedByItem[icUpper])) {
+          const availVal = Math.max(0, inwardVal - issued);
+          if (String(rowCopy[mIdx['Outward']]) !== String(issued)) {
+            rowCopy[mIdx['Outward']] = String(issued);
             changed = true;
           }
+          if (mIdx['Available Stock'] >= 0 && String(rowCopy[mIdx['Available Stock']]) !== String(availVal)) {
+            rowCopy[mIdx['Available Stock']] = String(availVal);
+            changed = true;
+          }
+          if (mIdx['Stock Status'] >= 0) {
+            const nextSt = availVal > 0 ? 'IN' : 'OUT';
+            if (rowCopy[mIdx['Stock Status']] !== nextSt) {
+              rowCopy[mIdx['Stock Status']] = nextSt;
+              changed = true;
+            }
+          }
         }
+      }
+      if (issued > 0) {
         const matchedWo = lastWoByStock[scUpper] || (masterCountByItem[icUpper] === 1 ? lastWoByItem[icUpper] : '');
         if (mIdx['Issued To (WO / Device S/N)'] >= 0 && matchedWo && !String(rowCopy[mIdx['Issued To (WO / Device S/N)']] || '').trim()) {
           rowCopy[mIdx['Issued To (WO / Device S/N)']] = matchedWo;
