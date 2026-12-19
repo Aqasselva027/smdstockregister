@@ -29,6 +29,9 @@
   "functions": {
     "api/extract-bill.js": {
       "maxDuration": 30
+    },
+    "api/gas.js": {
+      "maxDuration": 30
     }
   }
 }

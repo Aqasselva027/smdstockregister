@@ -533,16 +533,17 @@
     return { headers, rows, loadedAt: Date.now(), headerRow: hRow, _fromOffline: false };
   }
 
-  async function postGas(body) {
-    const res = await fetch(state.config.apiUrl, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(body)
-    });
+  async function parseGasHttpResponse(res) {
     const raw = await res.text();
     if (!res.ok) {
-      throw new Error('HTTP ' + res.status + ' from Google Sheets endpoint');
+      let serverErr = '';
+      try {
+        const ej = JSON.parse(raw);
+        if (ej && ej.error) serverErr = ej.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(serverErr || ('HTTP ' + res.status + ' from Google Sheets endpoint'));
     }
     let json;
     try {
@@ -557,6 +558,39 @@
       throw new Error(json.error);
     }
     return json;
+  }
+
+  async function postGas(body) {
+    // Primary: same-origin /api/gas proxy (prevents browser CORS / redirect Failed to fetch errors)
+    try {
+      const proxyRes = await fetch('/api/gas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (proxyRes.status !== 404 && proxyRes.status !== 405) {
+        return await parseGasHttpResponse(proxyRes);
+      }
+    } catch (err) {
+      if (err && err.message && !/failed to fetch|networkerror|load failed/i.test(err.message)) {
+        throw err;
+      }
+    }
+    // Fallback: direct Apps Script request
+    try {
+      const res = await fetch(state.config.apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body)
+      });
+      return await parseGasHttpResponse(res);
+    } catch (err) {
+      if (err && /failed to fetch|networkerror|load failed/i.test(err.message || '')) {
+        throw new Error('Could not connect to Google Sheets. Check internet connection and verify apiUrl deployment access is set to "Anyone".');
+      }
+      throw err;
+    }
   }
 
   async function loadTab(tabIdx) {

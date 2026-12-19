@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DRIVE_FOLDER_ID, extractBillFromPayload } from './lib/extract-bill.js';
+import { proxyGasRequest } from './lib/gas-proxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +14,11 @@ app.use(express.json({ limit: '15mb' }));
 
 app.post('/api/extract-bill', async (req, res) => {
   const result = await extractBillFromPayload(req.body);
+  return res.status(result.status).json(result.payload);
+});
+
+app.post('/api/gas', async (req, res) => {
+  const result = await proxyGasRequest(req.body);
   return res.status(result.status).json(result.payload);
 });
 
