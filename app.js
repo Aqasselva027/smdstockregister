@@ -3705,7 +3705,7 @@
 
     const totalLen = Math.max(dlog.headers.length, targetStatusIdx + 1, actualRetColIdx >= 0 ? actualRetColIdx + 1 : 0);
     const nextCells = Array.from({ length: totalLen }, (_, i) => (row.cells[i] == null ? '' : String(row.cells[i])));
-    nextCells[targetStatusIdx] = 'Returned (' + today + ')';
+    nextCells[targetStatusIdx] = 'Returned / Closed';
     if (actualRetColIdx >= 0 && actualRetColIdx !== targetStatusIdx) {
       nextCells[actualRetColIdx] = today;
     }
@@ -3747,7 +3747,7 @@
 
         state.alerts.rgpReturningRows.delete(row.rowNumber);
         renderAll();
-        showToast('Marked ' + label + ' as Returned (' + today + ').');
+        showToast('Marked ' + label + ' as Returned / Closed (' + today + ').');
 
         // Re-sync live sheet in background to confirm
         ensureSheetsLoaded(['Document Log'], true).then(() => {
