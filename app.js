@@ -18,7 +18,8 @@
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
     chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>',
     barcode: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>',
-    alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    gatepass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>'
   };
 
   const state = {
@@ -57,7 +58,22 @@
     alerts: {
       cat: 'all',
       items: [],
-      rgpReturningRows: new Set()
+      rgpReturningRows: new Set(),
+      rgpRestoringKeys: new Set()
+    },
+    audit: {
+      intervalDays: 7,
+      startDate: '',
+      auditor: '',
+      categories: {},
+      notifiedDate: '',
+      syncOpen: false,
+      syncSearch: '',
+      syncIncludeMfg: false,
+      syncSelected: new Set(),
+      syncCategoryOverrides: {},
+      syncRows: [],
+      syncRunning: false
     },
     billEntry: {
       fileName: '',
@@ -86,6 +102,19 @@
       barcodeSearch: '',
       selectedBarcodes: new Set(),
       scriptText: ''
+    },
+    gp: {
+      subTab: 'issue',
+      mode: 'rgp_service',
+      search: '',
+      cart: [],
+      logType: 'all',
+      logSearch: '',
+      logFrom: '',
+      logTo: '',
+      submitting: false,
+      activitySheetUnavailable: false,
+      localLog: []
     }
   };
 
@@ -653,12 +682,18 @@
             didUpdate = true;
             await idbSaveSheet(meta.id, parsed);
             if (meta.id === 'Master Inventory') populateEquipmentPresets();
+            if (meta.id === 'Activity Log') state.gp.activitySheetUnavailable = false;
           } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (meta.id === 'Activity Log' && /unknown sheet/i.test(msg)) {
+              state.gp.activitySheetUnavailable = true;
+              return;
+            }
             const offlineSnap = await idbReadSheet(meta.id);
             if (offlineSnap && Array.isArray(offlineSnap.headers)) {
               state.cache[meta.id] = { ...offlineSnap, _fromOffline: true };
             } else if (state.activeView === 'grn') {
-              state.grn.error = 'Could not load ' + name + ': ' + (err.message || err);
+              state.grn.error = 'Could not load ' + name + ': ' + msg;
             }
           }
         })
@@ -939,6 +974,27 @@
       alertsBtn.appendChild(aBadge);
     }
     traceWrap.appendChild(alertsBtn);
+
+    const pendingRgpCount = alertList.filter((a) => a.cat === 'rgp').length;
+    const gpBtn = document.createElement('button');
+    gpBtn.type = 'button';
+    gpBtn.className = 'nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
+    gpBtn.onclick = () => selectGatePassView();
+    const gpLeft = document.createElement('span');
+    gpLeft.className = 'nav-btn-left';
+    gpLeft.innerHTML = ICONS.gatepass;
+    const gpText = document.createElement('span');
+    gpText.className = 'nav-btn-text';
+    gpText.textContent = 'Gate Pass & Activity';
+    gpLeft.appendChild(gpText);
+    gpBtn.appendChild(gpLeft);
+    if (pendingRgpCount > 0) {
+      const gpBadge = document.createElement('span');
+      gpBadge.className = 'nav-count';
+      gpBadge.textContent = String(pendingRgpCount);
+      gpBtn.appendChild(gpBadge);
+    }
+    traceWrap.appendChild(gpBtn);
     sidebar.appendChild(traceWrap);
 
     // Document section in sidebar
@@ -1000,6 +1056,17 @@
     mAlertBtn.onclick = () => selectAlertsView();
     mobile.appendChild(mAlertBtn);
 
+    // Gate Pass & Activity mobile nav item
+    const mGpBtn = document.createElement('button');
+    mGpBtn.type = 'button';
+    mGpBtn.className = 'mobile-nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
+    mGpBtn.innerHTML = ICONS.gatepass;
+    const mGpLabel = document.createElement('span');
+    mGpLabel.textContent = pendingRgpCount > 0 ? 'RGP (' + pendingRgpCount + ')' : 'RGP';
+    mGpBtn.appendChild(mGpLabel);
+    mGpBtn.onclick = () => selectGatePassView();
+    mobile.appendChild(mGpBtn);
+
     // Document mobile nav item
     const mDocBtn = document.createElement('button');
     mDocBtn.type = 'button';
@@ -1028,6 +1095,11 @@
     } else if (state.activeView === 'alerts') {
       $('crumbParent').textContent = 'ISO 13485';
       $('topbarTitle').textContent = 'ISO Compliance & Alerts';
+      $('scanBtnDesktop').classList.remove('hidden');
+      $('newRecordBtn').classList.add('hidden');
+    } else if (state.activeView === 'gatepass') {
+      $('crumbParent').textContent = 'ISO 13485';
+      $('topbarTitle').textContent = 'Gate Pass & Activity Log';
       $('scanBtnDesktop').classList.remove('hidden');
       $('newRecordBtn').classList.add('hidden');
     } else {
@@ -1455,8 +1527,10 @@
     const isDoc = state.activeView === 'document';
     const isGrn = state.activeView === 'grn';
     const isAlerts = state.activeView === 'alerts';
-    $('registerView').classList.toggle('hidden', isDoc || isGrn || isAlerts);
+    const isGp = state.activeView === 'gatepass';
+    $('registerView').classList.toggle('hidden', isDoc || isGrn || isAlerts || isGp);
     $('alertsView').classList.toggle('hidden', !isAlerts);
+    $('gatePassView').classList.toggle('hidden', !isGp);
     $('documentView').classList.toggle('hidden', !isDoc);
     $('grnView').classList.toggle('hidden', !isGrn);
 
@@ -1472,6 +1546,10 @@
     }
     if (isAlerts) {
       renderAlertsView();
+      return;
+    }
+    if (isGp) {
+      renderGatePassView();
       return;
     }
 
@@ -1544,6 +1622,21 @@
       'Document Log'
     ]);
     renderAll();
+  }
+
+  async function selectGatePassView(subTab) {
+    state.activeView = 'gatepass';
+    if (subTab) state.gp.subTab = subTab;
+    renderAll();
+    await ensureSheetsLoaded([
+      'Master Inventory',
+      'Document Log',
+      'Outward Issue Log',
+      'Inward Register',
+      'Service Log',
+      'Activity Log'
+    ]);
+    if (state.activeView === 'gatepass') renderAll();
   }
 
   async function selectGrnView(subTab) {
@@ -1911,6 +2004,14 @@
       state.drawer.saving = false;
       closeDrawer();
       await loadTab(state.activeTabIndex);
+      recordActivityLog({
+        eventType: 'RECORD_EDIT',
+        refNo: tab.id + (rowNumber !== null ? ' · Row ' + rowNumber : ' · New'),
+        itemCode: values[activeData()?.headers?.indexOf('Item Code')] || '',
+        itemName: values[activeData()?.headers?.indexOf('Item Name')] || values[activeData()?.headers?.indexOf('Item Description')] || values[0] || '',
+        source: 'Dashboard',
+        remarks: (rowNumber !== null ? 'Updated row ' + rowNumber : 'Added new record') + ' in ' + tab.id
+      }, codeToUse);
       showToast(
         rowNumber !== null
           ? 'Updated row ' + rowNumber + ' in ' + tab.id + '.'
@@ -3657,16 +3758,28 @@
         return hLow.findIndex((x) => x.includes('actual') && x.includes('return'));
       })();
 
+      const returnedRgpDocs = new Map();
+
       dlog.rows.forEach((r) => {
         const typeStr = iType >= 0 ? (r.cells[iType] || '').trim() : r.cells.join(' ');
         if (!/rgp|returnable/i.test(typeStr)) return;
         const statusStr = iStatus >= 0 ? (r.cells[iStatus] || '').trim() : '';
         const actualRetStr = iActualRet >= 0 ? (r.cells[iActualRet] || '').trim() : '';
-        if (/returned|closed|completed|received back/i.test(statusStr) || actualRetStr !== '') return;
-
         const docNo = (iDocNo >= 0 ? (r.cells[iDocNo] || '').trim() : '') || ('Row ' + r.rowNumber);
-        const party = iParty >= 0 ? (r.cells[iParty] || '').trim() : '';
         const itemSummary = iItems >= 0 ? (r.cells[iItems] || '').trim() : '';
+
+        if (/returned|closed|completed|received back/i.test(statusStr) || actualRetStr !== '') {
+          if (docNo && !/^row\s+/i.test(docNo)) {
+            returnedRgpDocs.set(docNo.toLowerCase(), {
+              docNo,
+              returnDate: actualRetStr || formatIsoDate(new Date()),
+              itemSummary
+            });
+          }
+          return;
+        }
+
+        const party = iParty >= 0 ? (r.cells[iParty] || '').trim() : '';
         const due = iDue >= 0 ? (r.cells[iDue] || '').trim() : '';
         const isSaving = state.alerts.rgpReturningRows.has(r.rowNumber);
         const isQueued = Boolean(r._queuedReturn);
@@ -3685,15 +3798,384 @@
           ].filter(Boolean).join(' · '),
           actionLabel: isSaving ? 'Saving…' : (isQueued ? 'Queued (Offline)' : 'Mark Returned'),
           actionDisabled: isSaving || isQueued,
-          onAction: () => markRgpReturned(r, { statusColIdx: iStatus, actualRetColIdx: iActualRet }, docLabel)
+          onAction: () => markRgpReturned(r, { statusColIdx: iStatus, actualRetColIdx: iActualRet }, docLabel, { docNo, itemSummary })
         });
       });
+
+      // 4b. Already-returned RGPs whose Outward Issue Log stock was not yet restored to Master Inventory
+      const outSheet = state.cache['Outward Issue Log'];
+      if (outSheet && returnedRgpDocs.size > 0) {
+        const outCols = getOutwardColumns(outSheet.headers);
+        outSheet.rows.forEach((oRow) => {
+          const rem = outCols.remarks >= 0 ? (oRow.cells[outCols.remarks] || '').trim() : '';
+          if (isReturnedRgpRemark(rem)) return;
+          const wo = outCols.wo >= 0 ? (oRow.cells[outCols.wo] || '').trim() : '';
+          const woLow = wo.toLowerCase();
+          let matchedDoc = returnedRgpDocs.get(woLow) || null;
+          if (!matchedDoc && /rgp/i.test(rem)) {
+            for (const [k, info] of returnedRgpDocs.entries()) {
+              if (rem.toLowerCase().includes(k)) { matchedDoc = info; break; }
+            }
+          }
+          if (!matchedDoc) return;
+
+          const ic = outCols.itemCode >= 0 ? (oRow.cells[outCols.itemCode] || '').trim() : '';
+          const nm = outCols.itemName >= 0 ? (oRow.cells[outCols.itemName] || '').trim() : '';
+          const qty = outCols.qty >= 0 ? (oRow.cells[outCols.qty] || '').trim() : '1';
+          const uom = outCols.uom >= 0 ? (oRow.cells[outCols.uom] || '').trim() : 'Nos';
+          const key = 'OUT-' + oRow.rowNumber;
+          const isRestoring = state.alerts.rgpRestoringKeys.has(key);
+
+          alerts.push({
+            cat: 'rgp',
+            severity: 'warn',
+            tag: 'RGP STOCK NOT RESTORED',
+            title: matchedDoc.docNo + (ic && ic !== '-' ? ' · ' + ic : '') + (nm ? ' · ' + nm : ''),
+            sub: 'Returned on ' + matchedDoc.returnDate + ' · Restore +' + qty + ' ' + uom + ' to Master Inventory (Outward Row ' + oRow.rowNumber + ')',
+            actionLabel: isRestoring ? 'Restoring…' : 'Restore to Master Stock',
+            actionDisabled: isRestoring,
+            onAction: () => restoreReturnedRgpOutwardRow(oRow, matchedDoc.docNo, matchedDoc.returnDate, key)
+          });
+        });
+      }
     }
+
+    // 5. Missing Inward Stock/Tools not yet in Master Inventory + Weekly Category Audit Alarms
+    const missingItems = getMissingInwardForMaster({ includeMfg: false });
+    if (missingItems.length > 0) {
+      const cleanMissing = missingItems.filter((x) => !x.possibleMatch).length;
+      const dupCheck = missingItems.length - cleanMissing;
+      alerts.push({
+        cat: 'audit',
+        severity: 'danger',
+        tag: 'MISSING IN MASTER',
+        title: `${missingItems.length} Inward Stock & Tools item${missingItems.length === 1 ? '' : 's'} not linked in Master Inventory`,
+        sub: `${cleanMissing} clearly missing · ${dupCheck} possible duplicate(s) to review · Add them now to start your 7-day category-wise audit.`,
+        actionLabel: 'Review & Add All',
+        onAction: () => openInwardSyncModal()
+      });
+    }
+
+    const catStats = computeCategoryAuditStats();
+    const pendingAuditItemsTotal = catStats.reduce((sum, c) => sum + c.pendingAuditCount, 0);
+    if (pendingAuditItemsTotal > 0) {
+      alerts.push({
+        cat: 'audit',
+        severity: 'warn',
+        tag: 'AUDIT PENDING',
+        title: `${pendingAuditItemsTotal} Master Inventory item${pendingAuditItemsTotal === 1 ? '' : 's'} flagged for Quarantine / 7-day Audit`,
+        sub: `Review category by category, update Rack Location / Stock / Condition / QA Release Status, then mark each category Audited.`,
+        actionLabel: 'Open Weekly Audit',
+        onAction: () => { state.alerts.cat = 'audit'; renderAlertsView(); }
+      });
+    }
+
+    catStats.forEach((c) => {
+      if (c.status === 'ok') return;
+      const isUrgent = c.status === 'overdue' || c.status === 'due_today';
+      alerts.push({
+        cat: 'audit',
+        severity: c.status === 'overdue' ? 'danger' : 'warn',
+        tag: c.status === 'overdue' ? 'WEEKLY AUDIT OVERDUE' : (c.status === 'due_today' ? 'AUDIT DUE TODAY' : `AUDIT DUE IN ${c.daysLeft}D`),
+        title: `${c.category} (${c.skuCount} SKUs)`,
+        sub: [
+          c.lastAuditedAt ? `Last audited: ${c.lastAuditedAt}` : 'Never audited',
+          `Due: ${c.nextDueDate}`,
+          c.pendingAuditCount > 0 ? `${c.pendingAuditCount} pending check` : '',
+          c.inStockCount + ' in stock'
+        ].filter(Boolean).join(' · '),
+        actionLabel: isUrgent ? 'Audit Now' : 'Open Category',
+        onAction: () => jumpToMasterCategory(c.category)
+      });
+    });
 
     return alerts;
   }
 
-  function markRgpReturned(row, cols, docLabel) {
+  function isReturnedRgpRemark(remark) {
+    return /returned on\s+\d{4}-\d{2}-\d{2}|\[returned|stock restored/i.test(String(remark || ''));
+  }
+
+  function getOutwardColumns(headers) {
+    const hLow = (headers || []).map((x) => String(x || '').toLowerCase().trim());
+    const find = (exact, inc) => {
+      const e = hLow.findIndex((x) => exact.includes(x));
+      if (e >= 0) return e;
+      return hLow.findIndex((x) => inc.some((t) => x.includes(t)));
+    };
+    return {
+      issueId: find(['issue id'], ['issue id']),
+      itemCode: find(['item code'], ['item code']),
+      itemName: find(['item name'], ['item name', 'description']),
+      stockCode: find(['stock code / internal batch', 'stock code'], ['stock code', 'internal batch']),
+      qty: find(['qty issued', 'qty'], ['qty']),
+      uom: find(['uom', 'unit'], ['uom', 'unit']),
+      wo: find(['work order / device serial no.', 'work order'], ['work order', 'device serial']),
+      remarks: find(['remarks'], ['remark'])
+    };
+  }
+
+  function getMasterColumnsForRgp(headers) {
+    const hLow = (headers || []).map((x) => String(x || '').toLowerCase().trim());
+    const find = (exact, inc) => {
+      const e = hLow.findIndex((x) => exact.includes(x));
+      if (e >= 0) return e;
+      return hLow.findIndex((x) => inc.some((t) => x.includes(t)));
+    };
+    return {
+      itemCode: find(['item code'], ['item code']),
+      itemName: find(['item name'], ['item name']),
+      stockCode: find(['stock code'], ['stock code']),
+      inward: find(['inward'], ['inward']),
+      outward: find(['outward'], ['outward']),
+      avail: find(['available stock'], ['available stock']),
+      status: find(['stock status'], ['stock status']),
+      issuedTo: find(['issued to (wo / device s/n)', 'issued to'], ['issued to']),
+      remarks: find(['remarks'], ['remark'])
+    };
+  }
+
+  function parseCleanNumber(val) {
+    const n = parseFloat(String(val == null ? '' : val).replace(/[^0-9.\-]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function formatStockNumber(n) {
+    const rounded = Math.round(n * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+  }
+
+  async function fetchFreshSheetTable(sheetName) {
+    const meta = getSheetMeta(sheetName);
+    if (!meta) return null;
+    const json = await postGas({ action: 'list', sheet: meta.id });
+    const parsed = parseSheetPayload(meta, json);
+    state.cache[meta.id] = parsed;
+    await idbSaveSheet(meta.id, parsed);
+    return parsed;
+  }
+
+  async function restoreRgpStockFromOutward(opts, codeToUse) {
+    const { docNo, itemSummary, returnDate, specificOutwardRowNumber } = opts;
+    const today = returnDate || formatIsoDate(new Date());
+    const docLow = String(docNo || '').trim().toLowerCase();
+    if (!docLow && !specificOutwardRowNumber) {
+      return { restoredCount: 0, totalQty: 0, taggedOutward: 0, missingMaster: [] };
+    }
+
+    const [freshOut, freshMst] = await Promise.all([
+      fetchFreshSheetTable('Outward Issue Log'),
+      fetchFreshSheetTable('Master Inventory')
+    ]);
+    if (!freshOut || !freshMst) {
+      return { restoredCount: 0, totalQty: 0, taggedOutward: 0, missingMaster: [] };
+    }
+
+    const oc = getOutwardColumns(freshOut.headers);
+    const mc = getMasterColumnsForRgp(freshMst.headers);
+
+    let candidates = freshOut.rows.filter((oRow) => {
+      const rem = oc.remarks >= 0 ? (oRow.cells[oc.remarks] || '').trim() : '';
+      if (isReturnedRgpRemark(rem)) return false;
+      if (specificOutwardRowNumber) return oRow.rowNumber === specificOutwardRowNumber;
+      const wo = oc.wo >= 0 ? (oRow.cells[oc.wo] || '').trim().toLowerCase() : '';
+      if (wo === docLow) return true;
+      return Boolean(docLow && rem.toLowerCase().includes(docLow) && /rgp/i.test(rem));
+    });
+
+    if (!specificOutwardRowNumber && candidates.length > 1 && itemSummary) {
+      const sumLow = String(itemSummary).toLowerCase();
+      const narrowed = candidates.filter((oRow) => {
+        const ic = oc.itemCode >= 0 ? (oRow.cells[oc.itemCode] || '').trim().toLowerCase() : '';
+        const nm = oc.itemName >= 0 ? (oRow.cells[oc.itemName] || '').trim().toLowerCase() : '';
+        return (ic && ic !== '-' && sumLow.includes(ic)) || (nm && nm !== '-' && sumLow.includes(nm));
+      });
+      if (narrowed.length > 0) candidates = narrowed;
+    }
+
+    if (candidates.length === 0) {
+      return { restoredCount: 0, totalQty: 0, taggedOutward: 0, missingMaster: [] };
+    }
+
+    const masterAgg = new Map();
+    const outUpdates = [];
+    const missingMaster = [];
+    let totalQty = 0;
+
+    candidates.forEach((oRow) => {
+      const sc = oc.stockCode >= 0 ? (oRow.cells[oc.stockCode] || '').trim() : '';
+      const ic = oc.itemCode >= 0 ? (oRow.cells[oc.itemCode] || '').trim() : '';
+      const nm = oc.itemName >= 0 ? (oRow.cells[oc.itemName] || '').trim() : '';
+      const qtyRaw = oc.qty >= 0 ? parseCleanNumber(oRow.cells[oc.qty]) : 1;
+      const qty = qtyRaw > 0 ? qtyRaw : 1;
+      const uom = oc.uom >= 0 ? ((oRow.cells[oc.uom] || '').trim() || 'Nos') : 'Nos';
+
+      let mRow = null;
+      if (sc && sc !== '-' && mc.stockCode >= 0) {
+        mRow = freshMst.rows.find((mr) => (mr.cells[mc.stockCode] || '').trim().toLowerCase() === sc.toLowerCase());
+      }
+      if (!mRow && ic && ic !== '-' && mc.itemCode >= 0) {
+        mRow = freshMst.rows.find((mr) => (mr.cells[mc.itemCode] || '').trim().toLowerCase() === ic.toLowerCase());
+      }
+      if (!mRow && nm && nm !== '-' && mc.itemName >= 0) {
+        const nmLow = nm.toLowerCase();
+        mRow = freshMst.rows.find((mr) => {
+          const mName = (mr.cells[mc.itemName] || '').trim().toLowerCase();
+          return mName === nmLow || mName.includes(nmLow);
+        });
+      }
+
+      if (!mRow) {
+        missingMaster.push(ic || nm || ('Outward Row ' + oRow.rowNumber));
+        return;
+      }
+
+      totalQty = Math.round((totalQty + qty) * 100) / 100;
+      const existing = masterAgg.get(mRow.rowNumber) || { mRow, qty: 0, uom };
+      existing.qty = Math.round((existing.qty + qty) * 100) / 100;
+      masterAgg.set(mRow.rowNumber, existing);
+
+      if (oc.remarks >= 0) {
+        const oCopy = Array.from({ length: freshOut.headers.length }, (_, i) => (oRow.cells[i] == null ? '' : String(oRow.cells[i])));
+        const curRem = (oCopy[oc.remarks] || '').trim();
+        const retTag = `Returned on ${today} (Stock restored to Master Inventory)`;
+        oCopy[oc.remarks] = curRem ? `${curRem} | ${retTag}` : retTag;
+        outUpdates.push({ row: oRow.rowNumber, values: oCopy });
+      }
+    });
+
+    const mstUpdates = [];
+    masterAgg.forEach(({ mRow, qty, uom }) => {
+      const mCopy = Array.from({ length: freshMst.headers.length }, (_, i) => (mRow.cells[i] == null ? '' : String(mRow.cells[i])));
+      const curAvail = mc.avail >= 0 ? parseCleanNumber(mCopy[mc.avail]) : 0;
+      const nextAvail = Math.max(0, Math.round((curAvail + qty) * 100) / 100);
+
+      if (mc.avail >= 0) {
+        mCopy[mc.avail] = formatStockNumber(nextAvail);
+      }
+      if (mc.status >= 0) {
+        mCopy[mc.status] = nextAvail > 0 ? 'IN' : 'OUT';
+      }
+      if (mc.inward >= 0) {
+        const curIn = (mCopy[mc.inward] || '').trim();
+        if (/^-?\d+(\.\d+)?$/.test(curIn)) {
+          mCopy[mc.inward] = formatStockNumber(parseCleanNumber(curIn) + qty);
+        } else {
+          mCopy[mc.inward] = 'Yes';
+        }
+      }
+      if (mc.outward >= 0) {
+        const curOut = (mCopy[mc.outward] || '').trim();
+        if (/^-?\d+(\.\d+)?$/.test(curOut)) {
+          mCopy[mc.outward] = formatStockNumber(Math.max(0, parseCleanNumber(curOut) - qty));
+        } else if (nextAvail > 0) {
+          mCopy[mc.outward] = 'No';
+        }
+      }
+      if (mc.issuedTo >= 0 && docLow) {
+        const curIss = (mCopy[mc.issuedTo] || '').trim();
+        if (curIss.toLowerCase().includes(docLow)) {
+          mCopy[mc.issuedTo] = '';
+        }
+      }
+      if (mc.remarks >= 0) {
+        const curRem = (mCopy[mc.remarks] || '').trim();
+        const note = `RGP Returned ${today} (${docNo}, +${formatStockNumber(qty)} ${uom})`;
+        mCopy[mc.remarks] = curRem ? `${curRem} | ${note}` : note;
+      }
+
+      mstUpdates.push({ row: mRow.rowNumber, values: mCopy });
+      const idxItemCode = freshMst.headers.indexOf('Item Code');
+      const idxItemName = freshMst.headers.indexOf('Item Name');
+      const idxStockCode = freshMst.headers.indexOf('Stock Code');
+      const idxLoc = freshMst.headers.indexOf('Stock Location');
+      recordActivityLog({
+        eventType: 'STOCK_RESTORE',
+        refNo: docNo,
+        itemCode: idxItemCode >= 0 ? (mCopy[idxItemCode] || '') : '',
+        itemName: idxItemName >= 0 ? (mCopy[idxItemName] || '') : '',
+        stockCode: idxStockCode >= 0 ? (mCopy[idxStockCode] || '') : '',
+        qty: '+' + formatStockNumber(qty),
+        uom,
+        fromLocation: 'Field / Service (RGP)',
+        toLocation: idxLoc >= 0 ? (mCopy[idxLoc] || '') : '',
+        prevStock: formatStockNumber(curAvail),
+        newStock: formatStockNumber(nextAvail),
+        source: 'RGP Return',
+        remarks: `Restored from ${docNo} on ${today}`
+      }, codeToUse);
+    });
+
+    if (mstUpdates.length > 0) {
+      await postGas({ action: 'batchUpdate', sheet: 'Master Inventory', updates: mstUpdates, passcode: codeToUse });
+      mstUpdates.forEach((u) => {
+        const cached = freshMst.rows.find((r) => r.rowNumber === u.row);
+        if (cached) cached.cells = u.values.slice(0, freshMst.headers.length);
+      });
+      await idbSaveSheet('Master Inventory', freshMst);
+    }
+
+    if (outUpdates.length > 0) {
+      await postGas({ action: 'batchUpdate', sheet: 'Outward Issue Log', updates: outUpdates, passcode: codeToUse });
+      outUpdates.forEach((u) => {
+        const cached = freshOut.rows.find((r) => r.rowNumber === u.row);
+        if (cached) cached.cells = u.values.slice(0, freshOut.headers.length);
+      });
+      await idbSaveSheet('Outward Issue Log', freshOut);
+    }
+
+    return { restoredCount: mstUpdates.length, totalQty, taggedOutward: outUpdates.length, missingMaster };
+  }
+
+  function restoreReturnedRgpOutwardRow(outRow, docNo, returnDate, key) {
+    if (!outRow || state.alerts.rgpRestoringKeys.has(key)) return;
+    const exec = async (codeToUse) => {
+      if (state.alerts.rgpRestoringKeys.has(key)) return;
+      if (!state.online || codeToUse === '__OFFLINE__') {
+        showToast('Connect to internet to restore returned RGP stock to Master Inventory.');
+        return;
+      }
+      state.alerts.rgpRestoringKeys.add(key);
+      if (state.activeView === 'alerts') renderAlertsView();
+
+      try {
+        const res = await restoreRgpStockFromOutward({
+          docNo,
+          returnDate,
+          specificOutwardRowNumber: outRow.rowNumber
+        }, codeToUse);
+        state.passcode = codeToUse;
+        try { sessionStorage.setItem('pc', codeToUse); } catch {}
+        updatePasscodeUi();
+        state.alerts.rgpRestoringKeys.delete(key);
+        renderAll();
+        if (res.restoredCount > 0) {
+          showToast(`Restored +${formatStockNumber(res.totalQty)} qty for ${docNo} to Master Inventory.`);
+          ensureSheetsLoaded(['Stock Summary & ROP'], true).then(() => {
+            if (state.activeView === 'alerts') renderAlertsView();
+          }).catch(() => {});
+        } else {
+          showToast('Could not match a Master Inventory item for ' + docNo + '.');
+        }
+      } catch (err) {
+        state.alerts.rgpRestoringKeys.delete(key);
+        if (state.activeView === 'alerts') renderAlertsView();
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/passcode/i.test(msg)) {
+          state.passcode = '';
+          try { sessionStorage.removeItem('pc'); } catch {}
+          updatePasscodeUi();
+          state.pendingCallback = (c) => exec(c);
+          openPasscodeModal(msg);
+        } else {
+          showToast('Could not restore stock: ' + msg);
+        }
+      }
+    };
+    runWithPasscode(exec);
+  }
+
+  function markRgpReturned(row, cols, docLabel, meta) {
     const dlog = state.cache['Document Log'];
     if (!dlog || !row) return;
     if (state.alerts.rgpReturningRows.has(row.rowNumber)) return;
@@ -3711,6 +4193,8 @@
     }
 
     const label = docLabel || ('Row ' + row.rowNumber);
+    const docNo = meta && meta.docNo ? meta.docNo : String(row.cells[0] || '').trim();
+    const itemSummary = meta && meta.itemSummary ? meta.itemSummary : '';
 
     const exec = async (codeToUse) => {
       if (state.alerts.rgpReturningRows.has(row.rowNumber)) return;
@@ -3721,7 +4205,7 @@
         row._queuedReturn = true;
         await refreshOfflineStatusUi();
         renderAll();
-        showToast('Queued RGP return for ' + label + ' in offline outbox.');
+        showToast('Queued RGP return for ' + label + ' in offline outbox (stock will restore once synced).');
         return;
       }
 
@@ -3734,7 +4218,7 @@
         try { sessionStorage.setItem('pc', codeToUse); } catch {}
         updatePasscodeUi();
 
-        // Optimistically update local cache & IndexedDB so the UI responds immediately
+        // Optimistically update local Document Log cache & IndexedDB immediately
         const freshCache = state.cache['Document Log'];
         if (freshCache && Array.isArray(freshCache.rows)) {
           const cachedRow = freshCache.rows.find((x) => x.rowNumber === row.rowNumber);
@@ -3745,13 +4229,38 @@
           await idbSaveSheet('Document Log', freshCache);
         }
 
+        // Automatically restore deducted stock from Outward Issue Log back into Master Inventory
+        let restoreNote = '';
+        try {
+          const res = await restoreRgpStockFromOutward({
+            docNo,
+            itemSummary,
+            returnDate: today
+          }, codeToUse);
+          if (res.restoredCount > 0) {
+            restoreNote = ` & restored +${formatStockNumber(res.totalQty)} qty to Master Inventory (${res.restoredCount} item${res.restoredCount === 1 ? '' : 's'})`;
+          }
+        } catch (restoreErr) {
+          const rMsg = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+          restoreNote = ' (warning: stock restore failed — ' + rMsg + ')';
+        }
+
+        recordActivityLog({
+          eventType: 'RGP_RETURN',
+          refNo: docNo,
+          itemName: itemSummary,
+          engineer: meta && meta.party ? meta.party : '',
+          source: 'Gate Pass Check-In',
+          remarks: `Marked Returned / Closed (${today})${restoreNote}`
+        }, codeToUse);
+
         state.alerts.rgpReturningRows.delete(row.rowNumber);
         renderAll();
-        showToast('Marked ' + label + ' as Returned / Closed (' + today + ').');
+        showToast('Marked ' + label + ' as Returned / Closed (' + today + ')' + restoreNote + '.');
 
-        // Re-sync live sheet in background to confirm
-        ensureSheetsLoaded(['Document Log'], true).then(() => {
-          if (state.activeView === 'alerts') renderAlertsView();
+        // Re-sync live sheets in background to confirm ROP & inventory balances
+        ensureSheetsLoaded(['Document Log', 'Stock Summary & ROP'], true).then(() => {
+          if (state.activeView === 'alerts' || state.activeView === 'gatepass') renderAll();
         }).catch(() => {});
       } catch (err) {
         state.alerts.rgpReturningRows.delete(row.rowNumber);
@@ -3774,6 +4283,8 @@
   function renderAlertsView() {
     const all = computeIsoAlerts();
     const readyCount = getApprovedInwardReadyForMaster().length;
+    const missingCount = getMissingInwardForMaster({ includeMfg: false }).length;
+    const auditAlertsCount = all.filter((a) => a.cat === 'audit').length;
     const iqcCount = all.filter((a) => a.cat === 'iqc').length;
     const ropCount = all.filter((a) => a.cat === 'rop').length;
     const calRgpCount = all.filter((a) => a.cat === 'cal' || a.cat === 'rgp').length;
@@ -3782,9 +4293,9 @@
     kpi.textContent = '';
     [
       { label: 'Total Active Alerts', value: String(all.length), sub: 'Across all ISO registers', tone: all.length > 0 ? 'warning' : 'positive' },
-      { label: 'IQC & Master Queue', value: String(iqcCount), sub: readyCount + ' ready for Master Stock', tone: iqcCount > 0 ? 'warning' : 'positive' },
+      { label: 'Missing / Weekly Audit', value: String(auditAlertsCount), sub: missingCount > 0 ? missingCount + ' inward not in Master' : 'Category audit cycle active', tone: missingCount > 0 ? 'danger' : (auditAlertsCount > 0 ? 'warning' : 'positive') },
       { label: 'Low / Out of Stock', value: String(ropCount), sub: 'Below ROP threshold', tone: ropCount > 0 ? 'danger' : 'positive' },
-      { label: 'Cal / AVL / RGP', value: String(calRgpCount), sub: 'Due in 30d or pending return', tone: calRgpCount > 0 ? 'warning' : 'positive' }
+      { label: 'IQC / Cal / RGP', value: String(iqcCount + calRgpCount), sub: readyCount + ' approved ready to promote', tone: (iqcCount + calRgpCount) > 0 ? 'warning' : 'positive' }
     ].forEach((m) => {
       const cell = document.createElement('div');
       cell.className = 'kpi-cell';
@@ -3792,6 +4303,10 @@
       kpi.appendChild(cell);
     });
 
+    if ($('alertsSyncMissingBtn')) {
+      $('alertsSyncMissingBtn').textContent = missingCount > 0 ? `Sync Missing Inward (${missingCount})` : 'Sync Missing Inward';
+      $('alertsSyncMissingBtn').classList.toggle('btn-primary', missingCount > 0);
+    }
     $('alertsPromoteBtn').disabled = readyCount === 0;
     $('alertsPromoteBtn').textContent = readyCount > 0 ? `Promote Approved to Master (${readyCount})` : 'Master Stock Up to Date';
 
@@ -3799,14 +4314,52 @@
       b.classList.toggle('active', b.dataset.alertCat === state.alerts.cat);
     });
 
+    const auditPanel = $('alertsAuditPanel');
+    if (auditPanel) {
+      if (state.alerts.cat === 'audit') {
+        auditPanel.classList.remove('hidden');
+        renderWeeklyAuditPanel(auditPanel);
+      } else if (state.alerts.cat === 'all' && (missingCount > 0 || auditAlertsCount > 0)) {
+        auditPanel.classList.remove('hidden');
+        const stats = computeCategoryAuditStats();
+        const overdueCats = stats.filter((c) => c.status === 'overdue' || c.status === 'due_today').length;
+        auditPanel.innerHTML = `
+          <div class="audit-banner-bar ${missingCount > 0 || overdueCats > 0 ? 'is-danger' : ''}">
+            <div style="min-width:220px;flex:1;">
+              <div style="font-weight:700;font-size:13px;">
+                ${missingCount > 0 ? `${missingCount} Inward Stock &amp; Tools items are missing from Master Inventory` : `Weekly Category Audit Active (${state.audit.intervalDays}-day cycle)`}
+              </div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                ${overdueCats > 0 ? `${overdueCats} categor${overdueCats === 1 ? 'y is' : 'ies are'} overdue/due today · ` : ''}Audit Master Inventory category-wise and reset each 7-day alarm when done.
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${missingCount > 0 ? `<button type="button" class="btn btn-primary" id="auditBannerSyncBtn">Review &amp; Add Missing (${missingCount})</button>` : ''}
+              <button type="button" class="btn" id="auditBannerOpenBtn">Open Weekly Audit Tracker</button>
+            </div>
+          </div>
+        `;
+        const sb = $('auditBannerSyncBtn');
+        if (sb) sb.onclick = () => openInwardSyncModal();
+        const ob = $('auditBannerOpenBtn');
+        if (ob) ob.onclick = () => { state.alerts.cat = 'audit'; renderAlertsView(); };
+      } else {
+        auditPanel.classList.add('hidden');
+        auditPanel.textContent = '';
+      }
+    }
+
     const filtered = state.alerts.cat === 'all' ? all.slice() : all.filter((a) => a.cat === state.alerts.cat);
     if (state.alerts.cat === 'all') {
       const rank = (a) => {
-        if (a.cat === 'rgp') return 0;
-        if (a.tag === 'READY FOR MASTER') return 1;
-        if (a.severity === 'danger') return 2;
-        if (a.cat === 'cal') return 3;
-        return 4;
+        if (a.tag === 'MISSING IN MASTER') return 0;
+        if (a.cat === 'rgp') return 1;
+        if (a.tag === 'WEEKLY AUDIT OVERDUE' || a.tag === 'AUDIT DUE TODAY') return 2;
+        if (a.tag === 'READY FOR MASTER') return 3;
+        if (a.severity === 'danger') return 4;
+        if (a.cat === 'audit') return 5;
+        if (a.cat === 'cal') return 6;
+        return 7;
       };
       filtered.sort((a, b) => rank(a) - rank(b));
     }
@@ -4728,24 +5281,56 @@
 
     await postGas({ action: 'append', sheet: 'Outward Issue Log', values: rowArr, passcode: codeToUse });
 
-    // Auto-update Master Inventory stock levels
+    // Auto-update Master Inventory stock levels (handles both numeric & Yes/No flags safely)
     const mst = state.cache['Master Inventory'];
+    let prevStockStr = '';
+    let nextStockStr = '';
+    let locStr = '';
     if (mst && payload.masterRowNumber) {
       const targetRow = mst.rows.find((r) => r.rowNumber === payload.masterRowNumber);
       if (targetRow) {
         const mCol = (n) => mst.headers.indexOf(n);
         const cells = targetRow.cells.slice();
-        const inVal = parseNumeric(mCol('Inward') >= 0 ? cells[mCol('Inward')] : '0');
-        const prevOut = parseNumeric(mCol('Outward') >= 0 ? cells[mCol('Outward')] : '0');
-        const nextOut = prevOut + payload.qty;
-        const nextAvail = Math.max(0, inVal - nextOut);
-        if (mCol('Outward') >= 0) cells[mCol('Outward')] = String(nextOut);
-        if (mCol('Available Stock') >= 0) cells[mCol('Available Stock')] = String(nextAvail);
+        const curAvailRaw = mCol('Available Stock') >= 0 ? String(cells[mCol('Available Stock')] || '').trim() : '0';
+        const curAvail = parseCleanNumber(curAvailRaw);
+        const nextAvail = Math.max(0, Math.round((curAvail - payload.qty) * 100) / 100);
+        prevStockStr = formatStockNumber(curAvail);
+        nextStockStr = formatStockNumber(nextAvail);
+        locStr = mCol('Stock Location') >= 0 ? String(cells[mCol('Stock Location')] || '').trim() : '';
+
+        if (mCol('Outward') >= 0) {
+          const curOut = String(cells[mCol('Outward')] || '').trim();
+          if (/^-?\d+(\.\d+)?$/.test(curOut)) {
+            cells[mCol('Outward')] = formatStockNumber(parseCleanNumber(curOut) + payload.qty);
+          } else {
+            cells[mCol('Outward')] = 'Yes';
+          }
+        }
+        if (mCol('Available Stock') >= 0) cells[mCol('Available Stock')] = nextStockStr;
         if (mCol('Stock Status') >= 0) cells[mCol('Stock Status')] = nextAvail > 0 ? 'IN' : 'OUT';
         if (mCol('Issued To (WO / Device S/N)') >= 0 && payload.workOrder) cells[mCol('Issued To (WO / Device S/N)')] = payload.workOrder;
         await postGas({ action: 'update', sheet: 'Master Inventory', row: targetRow.rowNumber, values: cells, passcode: codeToUse });
+        targetRow.cells = cells.slice(0, mst.headers.length);
+        await idbSaveSheet('Master Inventory', mst);
       }
     }
+    recordActivityLog({
+      eventType: 'OUTWARD_ISSUE',
+      refNo: issueId,
+      itemCode: payload.itemCode,
+      itemName: payload.itemName,
+      stockCode: payload.stockCode,
+      qty: '-' + formatStockNumber(payload.qty),
+      uom: payload.uom || 'Nos',
+      fromLocation: locStr,
+      toLocation: payload.workOrder,
+      engineer: payload.receivedBy || payload.workOrder,
+      prevStock: prevStockStr,
+      newStock: nextStockStr,
+      performedBy: payload.issuedBy || '',
+      source: 'Barcode Quick Issue',
+      remarks: payload.remarks || payload.equipModel || ''
+    }, codeToUse);
     return issueId;
   }
 
@@ -4764,6 +5349,15 @@
     if (iCol('IQC Inspector & Date') >= 0) cells[iCol('IQC Inspector & Date')] = payload.inspector;
 
     await postGas({ action: 'update', sheet: 'Inward Register', row: target.rowNumber, values: cells, passcode: codeToUse });
+    recordActivityLog({
+      eventType: 'IQC_UPDATE',
+      refNo: iCol('GRN No.') >= 0 ? (cells[iCol('GRN No.')] || '') : ('Inward Row ' + target.rowNumber),
+      itemCode: iCol('Item Code') >= 0 ? (cells[iCol('Item Code')] || '') : '',
+      itemName: iCol('Item Description') >= 0 ? (cells[iCol('Item Description')] || '') : '',
+      performedBy: payload.inspector || '',
+      source: 'Barcode Quick IQC',
+      remarks: 'IQC: ' + payload.iqcStatus + ' · AVL: ' + payload.avlVerified + ' · COA: ' + payload.coaVerified
+    }, codeToUse);
     if (payload.autoPromote && payload.iqcStatus === 'Approved') {
       await ensureSheetsLoaded(['Inward Register', 'Master Inventory'], true);
       await promoteAllApprovedToMaster(codeToUse);
@@ -5055,6 +5649,1306 @@
     }
   }
 
+  // =========================================================================
+  // GATE PASS (RGP), INTERNAL LOCATION TRANSFER & ISO 13485 ACTIVITY LOG
+  // =========================================================================
+  const ACTIVITY_LOG_STORAGE_KEY = 'smd_activity_log_v1';
+  const ACTIVITY_LOG_HEADERS = [
+    'Event ID', 'Timestamp', 'Event Type', 'Ref / Doc No.', 'Item Code', 'Item Name',
+    'Stock Code / S/N', 'Qty', 'UOM', 'From Location', 'To Location / Site',
+    'Engineer / Party', 'Prev Stock', 'New Stock', 'Performed By', 'Source', 'Remarks'
+  ];
+
+  function readLocalActivityLog() {
+    try {
+      const raw = localStorage.getItem(ACTIVITY_LOG_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalActivityLog(items) {
+    try {
+      localStorage.setItem(ACTIVITY_LOG_STORAGE_KEY, JSON.stringify((items || []).slice(0, 500)));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  function makeActivityEventId() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    return `ACT-${ts}-${rand}`;
+  }
+
+  function recordActivityLog(entry, passcode) {
+    const now = new Date();
+    const isoTs = now.toISOString().replace('T', ' ').slice(0, 19);
+    const rec = {
+      eventId: entry.eventId || makeActivityEventId(),
+      timestamp: entry.timestamp || isoTs,
+      eventType: String(entry.eventType || 'RECORD_EDIT').trim(),
+      refNo: String(entry.refNo || '').trim(),
+      itemCode: String(entry.itemCode || '').trim(),
+      itemName: String(entry.itemName || '').trim(),
+      stockCode: String(entry.stockCode || '').trim(),
+      qty: String(entry.qty == null ? '' : entry.qty).trim(),
+      uom: String(entry.uom || '').trim(),
+      fromLocation: String(entry.fromLocation || '').trim(),
+      toLocation: String(entry.toLocation || '').trim(),
+      engineer: String(entry.engineer || '').trim(),
+      prevStock: String(entry.prevStock == null ? '' : entry.prevStock).trim(),
+      newStock: String(entry.newStock == null ? '' : entry.newStock).trim(),
+      performedBy: String(entry.performedBy || '').trim(),
+      source: String(entry.source || 'App').trim(),
+      remarks: String(entry.remarks || '').trim()
+    };
+
+    const nextLocal = [rec, ...state.gp.localLog].slice(0, 500);
+    state.gp.localLog = nextLocal;
+    saveLocalActivityLog(nextLocal);
+
+    const code = passcode || state.passcode;
+    if (!state.online || !code || code === '__OFFLINE__' || state.gp.activitySheetUnavailable) {
+      return;
+    }
+
+    const rowValues = [
+      rec.eventId, rec.timestamp, rec.eventType, rec.refNo, rec.itemCode, rec.itemName,
+      rec.stockCode, rec.qty, rec.uom, rec.fromLocation, rec.toLocation,
+      rec.engineer, rec.prevStock, rec.newStock, rec.performedBy, rec.source, rec.remarks
+    ];
+
+    postGas({ action: 'append', sheet: 'Activity Log', values: rowValues, passcode: code })
+      .then(() => {
+        const cached = state.cache['Activity Log'];
+        if (cached && Array.isArray(cached.rows)) {
+          cached.rows.unshift({ rowNumber: cached.rows.length + 2, cells: rowValues });
+        }
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/unknown sheet/i.test(msg)) {
+          state.gp.activitySheetUnavailable = true;
+        }
+      });
+  }
+
+  function getMasterLocations() {
+    const mst = state.cache['Master Inventory'];
+    const counts = new Map();
+    if (mst) {
+      const iLoc = mst.headers.indexOf('Stock Location');
+      if (iLoc >= 0) {
+        mst.rows.forEach((r) => {
+          const loc = String(r.cells[iLoc] || '').trim();
+          if (loc && loc !== '-') counts.set(loc, (counts.get(loc) || 0) + 1);
+        });
+      }
+    }
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([loc]) => loc);
+
+    const fieldPresets = [
+      'Hospital / Customer Site (Field Service)',
+      'Calibration Lab (External)',
+      'Vendor Repair / Warranty',
+      'Demo / Exhibition Site'
+    ];
+    return { officeLocations: sorted, fieldPresets };
+  }
+
+  function getNextRgpNumber(dateStr) {
+    const dlog = state.cache['Document Log'];
+    const fy = getFiscalYearCode(dateStr || formatIsoDate(new Date()));
+    let maxNum = 0;
+    if (dlog) {
+      const hLow = dlog.headers.map((h) => String(h || '').toLowerCase().trim());
+      const iDoc = hLow.findIndex((h) => h.includes('doc no') || h.includes('voucher'));
+      if (iDoc >= 0) {
+        dlog.rows.forEach((r) => {
+          const val = String(r.cells[iDoc] || '').trim();
+          if (/rgp/i.test(val)) {
+            const m = val.match(/(\d+)\s*$/);
+            if (m) maxNum = Math.max(maxNum, Number(m[1]));
+          }
+        });
+      }
+    }
+    return `SMD/RGP/${fy}/${String(maxNum + 1).padStart(3, '0')}`;
+  }
+
+  function getNextIssueId(dateStr) {
+    const out = state.cache['Outward Issue Log'];
+    const fy = getFiscalYearCode(dateStr || formatIsoDate(new Date()));
+    let maxNum = 0;
+    if (out) {
+      const iIss = out.headers.indexOf('Issue ID');
+      if (iIss >= 0) {
+        out.rows.forEach((r) => {
+          const m = String(r.cells[iIss] || '').match(/(\d+)\s*$/);
+          if (m) maxNum = Math.max(maxNum, Number(m[1]));
+        });
+      }
+    }
+    return maxNum;
+  }
+
+  function getMasterRowSummary(r, mst) {
+    const get = (name) => {
+      const idx = mst.headers.indexOf(name);
+      return idx >= 0 ? String(r.cells[idx] || '').trim() : '';
+    };
+    const availRaw = get('Available Stock');
+    const availNum = parseCleanNumber(availRaw);
+    return {
+      rowNumber: r.rowNumber,
+      itemCode: get('Item Code'),
+      itemName: get('Item Name'),
+      stockCode: get('Stock Code'),
+      serial: get('Supplier Batch / Serial No.') || get('Bar Code'),
+      barCode: get('Bar Code'),
+      uom: get('UOM') || 'Nos',
+      location: get('Stock Location') || '-',
+      avail: availNum,
+      availText: availRaw || '0',
+      status: get('Stock Status') || (availNum > 0 ? 'IN' : 'OUT'),
+      condition: get('Working Condition'),
+      gatePassElig: get('Gate Pass Eligibility')
+    };
+  }
+
+  function getGpRgpEntries() {
+    const dlog = state.cache['Document Log'];
+    const pending = [];
+    const unrestored = [];
+    if (!dlog) return { pending, unrestored };
+
+    const hLow = dlog.headers.map((x) => x.toLowerCase().trim());
+    const findColIdx = (exactTerms, includesTerms) => {
+      const exact = hLow.findIndex((x) => exactTerms.includes(x));
+      if (exact >= 0) return exact;
+      return hLow.findIndex((x) => includesTerms.some((t) => x.includes(t)));
+    };
+    const iDocNo = findColIdx(['doc no.', 'doc no', 'voucher no.', 'voucher'], ['doc no', 'voucher', 'number']);
+    const iType = findColIdx(['doc type', 'type'], ['doc type', 'gate pass', 'type', 'category', 'nature']);
+    const iDate = findColIdx(['doc date', 'date'], ['doc date', 'date']);
+    const iParty = findColIdx(['party name', 'party / customer name', 'customer name', 'vendor name'], ['party', 'vendor', 'customer', 'hospital']);
+    const iRef = findColIdx(['ref / po / wo no.', 'ref no'], ['ref', 'po', 'wo']);
+    const iPurpose = findColIdx(['purpose / movement', 'purpose'], ['purpose', 'movement']);
+    const iItems = findColIdx(['items & serial / batch summary', 'items summary'], ['item', 'description', 'summary']);
+    const iQty = findColIdx(['total qty', 'qty'], ['total qty', 'qty']);
+    const iDue = findColIdx(['expected return / valid date', 'due / return date'], ['expected return', 'valid date', 'due']);
+    const iStatus = findColIdx(['document status', 'status'], ['document status', 'status', 'state']);
+    const iActualRet = (() => {
+      const exact = hLow.findIndex((x) => x === 'actual return date' || x === 'return date');
+      if (exact >= 0) return exact;
+      return hLow.findIndex((x) => x.includes('actual') && x.includes('return'));
+    })();
+    const iRem = findColIdx(['remarks'], ['remark']);
+
+    const returnedMap = new Map();
+    dlog.rows.forEach((r) => {
+      const typeStr = iType >= 0 ? (r.cells[iType] || '').trim() : r.cells.join(' ');
+      if (!/rgp|returnable/i.test(typeStr)) return;
+      const statusStr = iStatus >= 0 ? (r.cells[iStatus] || '').trim() : '';
+      const actualRetStr = iActualRet >= 0 ? (r.cells[iActualRet] || '').trim() : '';
+      const docNo = (iDocNo >= 0 ? (r.cells[iDocNo] || '').trim() : '') || ('Row ' + r.rowNumber);
+      const itemSummary = iItems >= 0 ? (r.cells[iItems] || '').trim() : '';
+      const party = iParty >= 0 ? (r.cells[iParty] || '').trim() : '';
+      const docDate = iDate >= 0 ? (r.cells[iDate] || '').trim() : '';
+      const refNo = iRef >= 0 ? (r.cells[iRef] || '').trim() : '';
+      const purpose = iPurpose >= 0 ? (r.cells[iPurpose] || '').trim() : '';
+      const totalQty = iQty >= 0 ? (r.cells[iQty] || '').trim() : '';
+      const due = iDue >= 0 ? (r.cells[iDue] || '').trim() : '';
+      const remarks = iRem >= 0 ? (r.cells[iRem] || '').trim() : '';
+
+      if (/returned|closed|completed|received back/i.test(statusStr) || actualRetStr !== '') {
+        if (docNo && !/^row\s+/i.test(docNo)) {
+          returnedMap.set(docNo.toLowerCase(), { docNo, returnDate: actualRetStr || formatIsoDate(new Date()), itemSummary });
+        }
+        return;
+      }
+
+      pending.push({
+        row: r,
+        docNo, docDate, party, refNo, purpose, itemSummary, totalQty, due, statusStr, remarks,
+        typeStr,
+        statusColIdx: iStatus,
+        actualRetColIdx: iActualRet
+      });
+    });
+
+    const outSheet = state.cache['Outward Issue Log'];
+    if (outSheet && returnedMap.size > 0) {
+      const outCols = getOutwardColumns(outSheet.headers);
+      outSheet.rows.forEach((oRow) => {
+        const rem = outCols.remarks >= 0 ? (oRow.cells[outCols.remarks] || '').trim() : '';
+        if (isReturnedRgpRemark(rem)) return;
+        const wo = outCols.wo >= 0 ? (oRow.cells[outCols.wo] || '').trim() : '';
+        let matched = returnedMap.get(wo.toLowerCase()) || null;
+        if (!matched && /rgp/i.test(rem)) {
+          for (const [k, info] of returnedMap.entries()) {
+            if (rem.toLowerCase().includes(k)) { matched = info; break; }
+          }
+        }
+        if (!matched) return;
+        unrestored.push({
+          outRow: oRow,
+          docNo: matched.docNo,
+          returnDate: matched.returnDate,
+          itemCode: outCols.itemCode >= 0 ? (oRow.cells[outCols.itemCode] || '').trim() : '',
+          itemName: outCols.itemName >= 0 ? (oRow.cells[outCols.itemName] || '').trim() : '',
+          qty: outCols.qty >= 0 ? (oRow.cells[outCols.qty] || '').trim() : '1',
+          uom: outCols.uom >= 0 ? (oRow.cells[outCols.uom] || '').trim() : 'Nos',
+          key: 'OUT-' + oRow.rowNumber
+        });
+      });
+    }
+
+    return { pending, unrestored };
+  }
+
+  function renderGpModeUi() {
+    const mode = state.gp.mode;
+    document.querySelectorAll('.gp-mode-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.gpMode === mode);
+    });
+
+    const dl = $('gpLocationList');
+    if (dl) {
+      const { officeLocations, fieldPresets } = getMasterLocations();
+      const opts = mode === 'transfer'
+        ? officeLocations
+        : [...fieldPresets, ...officeLocations];
+      dl.innerHTML = opts.map((loc) => `<option value="${escHtml(loc)}"></option>`).join('');
+    }
+
+    const retWrap = $('gpReturnDateWrap');
+    const engLabel = $('gpEngineerLabel');
+    const destLabel = $('gpDestinationLabel');
+    const formTitle = $('gpFormTitle');
+    const nextHint = $('gpNextDocHint');
+    const submitNote = $('gpSubmitNote');
+    const submitBtn = $('gpSubmitBtn');
+    const refLabel = $('gpRefNoLabel');
+
+    if (mode === 'transfer') {
+      formTitle.textContent = '2. Internal Office Transfer Details';
+      nextHint.textContent = 'Location Move (No stock deduction)';
+      engLabel.textContent = 'Moved / Handed By *';
+      destLabel.textContent = 'New Office Location / Rack *';
+      $('gpDestination').placeholder = 'Select or type new room / rack';
+      refLabel.textContent = 'Ref / Transfer Note (Optional)';
+      retWrap.classList.add('hidden');
+      submitNote.textContent = 'Updates Stock Location in Master Inventory & records ISO transfer activity. Total stock stays unchanged.';
+      submitBtn.textContent = 'Confirm Location Transfer';
+    } else {
+      const isCal = mode === 'rgp_cal';
+      formTitle.textContent = isCal ? '2. Calibration / Demo RGP Details' : '2. Service Gate Pass Details';
+      nextHint.textContent = 'Next: ' + getNextRgpNumber();
+      engLabel.textContent = isCal ? 'Vendor / Lab / Person *' : 'Engineer / Taken By *';
+      destLabel.textContent = isCal ? 'Lab / Vendor / Demo Site *' : 'Destination / Hospital / Site *';
+      $('gpDestination').placeholder = isCal ? 'e.g. Calibration Lab / Customer' : 'e.g. Hospital name or field site';
+      refLabel.textContent = isCal ? 'Cal Cert / Job Ref' : 'Work Order / Service Ticket';
+      retWrap.classList.remove('hidden');
+      if (!$('gpReturnDate').value) {
+        const d = new Date();
+        d.setDate(d.getDate() + (isCal ? 14 : 7));
+        $('gpReturnDate').value = formatIsoDate(d);
+      }
+      submitNote.textContent = 'Creates RGP in Document Log, deducts Master Stock, logs Outward Issue, and records ISO Activity.';
+      submitBtn.textContent = 'Issue Returnable Gate Pass';
+    }
+    submitBtn.disabled = state.gp.submitting;
+  }
+
+  function renderGpPicker() {
+    const wrap = $('gpPickerResults');
+    if (!wrap) return;
+    const mst = state.cache['Master Inventory'];
+    if (!mst) {
+      wrap.innerHTML = '<div class="gp-empty">Loading Master Inventory…</div>';
+      return;
+    }
+    const q = state.gp.search.trim().toLowerCase();
+    const cartMap = new Map(state.gp.cart.map((c) => [c.rowNumber, c.qty]));
+
+    const items = mst.rows
+      .map((r) => getMasterRowSummary(r, mst))
+      .filter((it) => it.itemName || it.itemCode)
+      .filter((it) => {
+        if (!q) return true;
+        return [it.itemName, it.itemCode, it.stockCode, it.serial, it.barCode, it.location]
+          .some((v) => String(v || '').toLowerCase().includes(q));
+      })
+      .sort((a, b) => {
+        const aIn = a.avail > 0 ? 0 : 1;
+        const bIn = b.avail > 0 ? 0 : 1;
+        if (aIn !== bIn) return aIn - bIn;
+        return a.itemName.localeCompare(b.itemName);
+      });
+
+    $('gpPickerHint').textContent = items.length + ' item' + (items.length === 1 ? '' : 's') + (q ? ' matched' : ' in Master Inventory');
+    const slice = items.slice(0, 60);
+
+    if (slice.length === 0) {
+      wrap.innerHTML = '<div class="gp-empty">No matching items found. Try a different name, Item Code, Stock Code, or Rack location.</div>';
+      return;
+    }
+
+    wrap.textContent = '';
+    slice.forEach((it) => {
+      const row = document.createElement('div');
+      row.className = 'gp-picker-row';
+      const inCartQty = cartMap.get(it.rowNumber) || 0;
+      const isAvail = it.avail > 0;
+      row.innerHTML = `
+        <div class="gp-picker-main">
+          <div class="gp-picker-name">${escHtml(it.itemName || it.itemCode)}</div>
+          <div class="gp-picker-meta mono">${escHtml([it.itemCode, it.stockCode, it.serial && it.serial !== '-' ? 'S/N: ' + it.serial : ''].filter(Boolean).join(' · '))}</div>
+          <div class="gp-picker-meta">Location: <strong>${escHtml(it.location)}</strong>${it.condition ? ' · ' + escHtml(it.condition) : ''}</div>
+        </div>
+        <div class="gp-picker-right">
+          <span class="gp-stock-tag ${isAvail ? 'is-in' : 'is-out'}">${escHtml(formatStockNumber(it.avail))} ${escHtml(it.uom)}</span>
+          <button type="button" class="btn" style="padding:5px 10px;font-size:12px;">${inCartQty > 0 ? 'Added (' + inCartQty + ')' : '+ Add'}</button>
+        </div>
+      `;
+      row.querySelector('button').onclick = () => addGpCartItem(it);
+      wrap.appendChild(row);
+    });
+  }
+
+  function addGpCartItem(item) {
+    const existing = state.gp.cart.find((c) => c.rowNumber === item.rowNumber);
+    if (existing) {
+      existing.qty = Math.round((existing.qty + 1) * 100) / 100;
+    } else {
+      state.gp.cart.push({ ...item, qty: 1 });
+    }
+    $('gpErrorBox').classList.add('hidden');
+    renderGpCart();
+    renderGpPicker();
+  }
+
+  function renderGpCart() {
+    const wrap = $('gpCartList');
+    const clearBtn = $('gpClearCartBtn');
+    if (!wrap) return;
+    clearBtn.classList.toggle('hidden', state.gp.cart.length === 0);
+
+    if (state.gp.cart.length === 0) {
+      wrap.innerHTML = '<div class="gp-empty">Click <strong>+ Add</strong> on any item from the left list to build this gate pass or location transfer.</div>';
+      return;
+    }
+
+    const isTransfer = state.gp.mode === 'transfer';
+    wrap.textContent = '';
+    state.gp.cart.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.className = 'gp-cart-row';
+      row.innerHTML = `
+        <div class="gp-picker-main">
+          <div class="gp-picker-name">${escHtml(it.itemName || it.itemCode)}</div>
+          <div class="gp-picker-meta">From: <strong>${escHtml(it.location)}</strong>${it.stockCode ? ' · ' + escHtml(it.stockCode) : ''} · Avail: ${escHtml(formatStockNumber(it.avail))} ${escHtml(it.uom)}</div>
+        </div>
+        <div class="gp-cart-controls">
+          ${isTransfer
+            ? `<span class="gp-card-hint">Move row</span>`
+            : `<input type="number" class="gp-qty-input" min="0.01" step="any" value="${escHtml(String(it.qty))}" aria-label="Quantity" />`
+          }
+          <button type="button" class="btn" style="padding:4px 8px;font-size:12px;" title="Remove">✕</button>
+        </div>
+      `;
+      const qInput = row.querySelector('.gp-qty-input');
+      if (qInput) {
+        qInput.onchange = () => {
+          const v = parseCleanNumber(qInput.value);
+          it.qty = v > 0 ? v : 1;
+          qInput.value = String(it.qty);
+        };
+      }
+      row.querySelector('button').onclick = () => {
+        state.gp.cart.splice(idx, 1);
+        renderGpCart();
+        renderGpPicker();
+      };
+      wrap.appendChild(row);
+    });
+  }
+
+  function renderGpActiveList() {
+    const wrap = $('gpActiveList');
+    const summary = $('gpActiveSummary');
+    if (!wrap) return;
+    const { pending, unrestored } = getGpRgpEntries();
+    summary.textContent = `${pending.length} pending return · ${unrestored.length} needing stock restore`;
+
+    if (pending.length === 0 && unrestored.length === 0) {
+      wrap.innerHTML = '<div class="gp-empty">All Returnable Gate Passes are closed and all returned stock is restored in Master Inventory.</div>';
+      return;
+    }
+
+    wrap.textContent = '';
+
+    unrestored.forEach((u) => {
+      const isRestoring = state.alerts.rgpRestoringKeys.has(u.key);
+      const card = document.createElement('div');
+      card.className = 'gp-active-card';
+      card.innerHTML = `
+        <div class="gp-active-main">
+          <div class="gp-active-title">${escHtml(u.docNo)} · ${escHtml(u.itemName || u.itemCode)}</div>
+          <div class="gp-active-meta">
+            <span class="act-badge act-badge-rgp-out">STOCK NOT RESTORED</span>
+            &nbsp;Returned ${escHtml(u.returnDate)} · Restore +${escHtml(u.qty)} ${escHtml(u.uom)} to Master Inventory (Outward Row ${u.outRow.rowNumber})
+          </div>
+        </div>
+        <div class="gp-active-actions">
+          <button type="button" class="btn btn-primary" ${isRestoring ? 'disabled' : ''}>${isRestoring ? 'Restoring…' : 'Restore to Master Stock'}</button>
+        </div>
+      `;
+      card.querySelector('button').onclick = () => restoreReturnedRgpOutwardRow(u.outRow, u.docNo, u.returnDate, u.key);
+      wrap.appendChild(card);
+    });
+
+    pending.forEach((p) => {
+      const isSaving = state.alerts.rgpReturningRows.has(p.row.rowNumber);
+      const isQueued = Boolean(p.row._queuedReturn);
+      const docLabel = p.docNo + (p.itemSummary ? ' · ' + p.itemSummary.slice(0, 48) : ' · Row ' + p.row.rowNumber);
+      const today = formatIsoDate(new Date());
+      const isOverdue = Boolean(p.due && /^\d{4}-\d{2}-\d{2}/.test(p.due) && p.due.slice(0, 10) < today);
+      const card = document.createElement('div');
+      card.className = 'gp-active-card';
+      card.innerHTML = `
+        <div class="gp-active-main">
+          <div class="gp-active-title">${escHtml(p.docNo)}${p.party ? ' · ' + escHtml(p.party) : ''}</div>
+          <div class="gp-active-meta">
+            <span class="act-badge ${isOverdue ? 'act-badge-outward' : 'act-badge-rgp-out'}">${isOverdue ? 'OVERDUE' : 'OUT ON RGP'}</span>
+            ${p.itemSummary ? ' · ' + escHtml(p.itemSummary) : ''}
+          </div>
+          <div class="gp-active-meta">
+            Issued: ${escHtml(p.docDate || '-')} · Due: <strong>${escHtml(p.due || '-')}</strong>${p.purpose ? ' · ' + escHtml(p.purpose) : ''}${p.refNo ? ' · Ref: ' + escHtml(p.refNo) : ''}
+          </div>
+        </div>
+        <div class="gp-active-actions">
+          <button type="button" class="btn" data-act="print">Print Slip</button>
+          <button type="button" class="btn btn-primary" data-act="return" ${(isSaving || isQueued) ? 'disabled' : ''}>${isSaving ? 'Saving…' : (isQueued ? 'Queued (Offline)' : 'Check-In / Mark Returned')}</button>
+        </div>
+      `;
+      card.querySelector('[data-act="print"]').onclick = () => openRgpSlipPreview({
+        docNo: p.docNo,
+        docDate: p.docDate,
+        party: p.party,
+        purpose: p.purpose || 'Service / Returnable Out',
+        refNo: p.refNo,
+        dueDate: p.due,
+        remarks: p.remarks,
+        status: p.statusStr || 'Pending Return (RGP)',
+        items: [{
+          itemCode: '-',
+          itemName: p.itemSummary || 'See remarks',
+          stockCode: '-',
+          location: '-',
+          qty: p.totalQty || '-',
+          uom: ''
+        }]
+      });
+      card.querySelector('[data-act="return"]').onclick = () => markRgpReturned(
+        p.row,
+        { statusColIdx: p.statusColIdx, actualRetColIdx: p.actualRetColIdx },
+        docLabel,
+        { docNo: p.docNo, itemSummary: p.itemSummary, party: p.party }
+      );
+      wrap.appendChild(card);
+    });
+  }
+
+  function openRgpSlipPreview(info) {
+    const items = Array.isArray(info.items) ? info.items : [];
+    const rowsHtml = items.map((it, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td class="mono">${escHtml(it.itemCode || '-')}</td>
+        <td><strong>${escHtml(it.itemName || '-')}</strong>${it.stockCode && it.stockCode !== '-' ? '<br/><span style="color:#475569;font-size:10.5px;">Stock/S/N: ' + escHtml(it.stockCode) + '</span>' : ''}</td>
+        <td>${escHtml(it.location || '-')}</td>
+        <td class="mono" style="text-align:right;font-weight:700;">${escHtml(String(it.qty || '-'))} ${escHtml(it.uom || '')}</td>
+      </tr>
+    `).join('');
+
+    const html = `
+      <div class="gp-slip">
+        <div class="gp-slip-head">
+          <div class="gp-slip-brand">
+            <img src="/assets/smd-logo.png" alt="Sastha Medistek" />
+            <div>
+              <div style="font-weight:800;font-size:14px;color:#0f172a;">Sastha Medistek Devices Private Limited</div>
+              <div style="font-size:10.5px;color:#475569;">No: 37, P.No: 135/1, Siyoon Nagar, Theeyambakkam, Madhavaram, Chennai - 600068</div>
+              <div style="font-size:10.5px;color:#475569;">Ph: +91 98843 59829 · info@arramex.in · www.arramex.in</div>
+            </div>
+          </div>
+          <div class="gp-slip-title">
+            <div class="gp-slip-pill">RETURNABLE GATE PASS</div>
+            <div class="mono" style="font-weight:700;font-size:12.5px;margin-top:5px;">${escHtml(info.docNo || '')}</div>
+            <div style="font-size:11px;color:#475569;">Date: ${escHtml(info.docDate || formatIsoDate(new Date()))}</div>
+          </div>
+        </div>
+
+        <div class="gp-slip-meta">
+          <div><strong>Engineer / Taken By:</strong> ${escHtml(info.party || '-')}</div>
+          <div><strong>Expected Return Date:</strong> ${escHtml(info.dueDate || '-')}</div>
+          <div><strong>Destination / Site:</strong> ${escHtml(info.destination || '-')}</div>
+          <div><strong>Purpose / Ref:</strong> ${escHtml([info.purpose, info.refNo].filter(Boolean).join(' · ') || '-')}</div>
+          <div><strong>Issued By:</strong> ${escHtml(info.issuedBy || '-')}</div>
+          <div><strong>Status:</strong> ${escHtml(info.status || 'Pending Return (RGP)')}</div>
+        </div>
+
+        <table class="gp-slip-tbl">
+          <thead>
+            <tr>
+              <th style="width:36px;">#</th>
+              <th style="width:110px;">Item Code</th>
+              <th>Item Description / Stock Code / S/N</th>
+              <th style="width:150px;">Origin Location</th>
+              <th style="width:90px;text-align:right;">Qty</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        ${info.remarks ? `<div style="font-size:11.5px;margin-bottom:8px;"><strong>Remarks:</strong> ${escHtml(info.remarks)}</div>` : ''}
+        <div style="font-size:11px;color:#475569;">
+          Note: Materials issued under this Returnable Gate Pass (RGP) remain the property of Sastha Medistek Devices Private Limited and must be returned in good working condition. Check-in restores stock to Master Inventory.
+        </div>
+
+        <div class="gp-slip-sigs">
+          <div class="gp-slip-sig">Issued By (Stores / QA)</div>
+          <div class="gp-slip-sig">Taken By (Engineer / Carrier)</div>
+          <div class="gp-slip-sig">Return Verified By (Date &amp; Sign)</div>
+        </div>
+
+        <div class="gp-slip-foot">
+          <span>ISO 13485 Controlled Record · SMD-RGP</span>
+          <span>Printed ${escHtml(new Date().toLocaleString())}</span>
+        </div>
+      </div>
+    `;
+
+    $('printPreviewTitle').textContent = 'Returnable Gate Pass · ' + (info.docNo || '');
+    $('printPreviewSubtitle').textContent = 'Ready to print or save as PDF';
+    $('printPreviewBody').innerHTML = html;
+    $('printStage').innerHTML = html;
+    $('printPreviewBackdrop').classList.remove('hidden');
+  }
+
+  function submitGatePassOrTransfer(e) {
+    e.preventDefault();
+    const errBox = $('gpErrorBox');
+    errBox.classList.add('hidden');
+
+    if (state.gp.cart.length === 0) {
+      errBox.textContent = 'Add at least one item from Master Inventory on the left.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    const mode = state.gp.mode;
+    const isTransfer = mode === 'transfer';
+    const engineer = $('gpEngineer').value.trim();
+    const destination = $('gpDestination').value.trim();
+    const returnDate = $('gpReturnDate').value.trim();
+    const refNo = $('gpRefNo').value.trim();
+    const issuedBy = $('gpIssuedBy').value.trim() || 'Stores';
+    const remarks = $('gpRemarks').value.trim();
+
+    if (!engineer || !destination) {
+      errBox.textContent = isTransfer
+        ? 'Enter both Moved / Handed By and New Office Location / Rack.'
+        : 'Enter both Engineer / Taken By and Destination / Site.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    const cartSnapshot = state.gp.cart.map((c) => ({ ...c }));
+    const today = formatIsoDate(new Date());
+
+    const exec = async (codeToUse) => {
+      if (state.gp.submitting) return;
+      if (!state.online || codeToUse === '__OFFLINE__') {
+        errBox.textContent = 'Connect to the internet to update live Master Inventory and Gate Pass records.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      state.gp.submitting = true;
+      $('gpSubmitBtn').disabled = true;
+      $('gpSubmitBtn').textContent = isTransfer ? 'Transferring…' : 'Issuing RGP…';
+
+      try {
+        const freshMst = await fetchFreshSheetTable('Master Inventory');
+        if (!freshMst) throw new Error('Master Inventory unavailable.');
+        const mCol = (n) => freshMst.headers.indexOf(n);
+
+        if (isTransfer) {
+          const updates = [];
+          const movedLogs = [];
+          cartSnapshot.forEach((item) => {
+            const target = freshMst.rows.find((r) => r.rowNumber === item.rowNumber);
+            if (!target) return;
+            const copy = Array.from({ length: freshMst.headers.length }, (_, i) => (target.cells[i] == null ? '' : String(target.cells[i])));
+            const iLoc = mCol('Stock Location');
+            const iRem = mCol('Remarks');
+            const oldLoc = iLoc >= 0 ? (copy[iLoc] || '-') : '-';
+            if (iLoc >= 0) copy[iLoc] = destination;
+            if (iRem >= 0) {
+              const note = `Moved ${oldLoc} -> ${destination} on ${today} by ${engineer}${refNo ? ' (' + refNo + ')' : ''}${remarks ? ' - ' + remarks : ''}`;
+              copy[iRem] = copy[iRem].trim() ? `${copy[iRem].trim()} | ${note}` : note;
+            }
+            updates.push({ row: target.rowNumber, values: copy });
+            movedLogs.push({ item, oldLoc });
+          });
+
+          if (updates.length === 0) throw new Error('Selected items were not found in Master Inventory.');
+          await postGas({ action: 'batchUpdate', sheet: 'Master Inventory', updates, passcode: codeToUse });
+
+          updates.forEach((u) => {
+            const cached = freshMst.rows.find((r) => r.rowNumber === u.row);
+            if (cached) cached.cells = u.values.slice(0, freshMst.headers.length);
+          });
+          await idbSaveSheet('Master Inventory', freshMst);
+
+          movedLogs.forEach(({ item, oldLoc }) => {
+            recordActivityLog({
+              eventType: 'LOCATION_TRANSFER',
+              refNo: refNo || ('TRF-' + today),
+              itemCode: item.itemCode,
+              itemName: item.itemName,
+              stockCode: item.stockCode || item.serial,
+              qty: formatStockNumber(item.avail),
+              uom: item.uom,
+              fromLocation: oldLoc,
+              toLocation: destination,
+              engineer,
+              prevStock: formatStockNumber(item.avail),
+              newStock: formatStockNumber(item.avail),
+              performedBy: issuedBy,
+              source: 'Internal Transfer',
+              remarks: remarks || `Relocated from ${oldLoc} to ${destination}`
+            }, codeToUse);
+          });
+
+          state.passcode = codeToUse;
+          try { sessionStorage.setItem('pc', codeToUse); } catch {}
+          updatePasscodeUi();
+
+          state.gp.cart = [];
+          $('gpRemarks').value = '';
+          $('gpRefNo').value = '';
+          showToast(`Transferred ${updates.length} item${updates.length === 1 ? '' : 's'} to ${destination}.`);
+        } else {
+          // RGP Out: Document Log + Master Inventory deduction + Outward Issue Log + Activity Log
+          const [freshDoc, freshOut] = await Promise.all([
+            fetchFreshSheetTable('Document Log'),
+            fetchFreshSheetTable('Outward Issue Log')
+          ]);
+          if (!freshDoc || !freshOut) throw new Error('Document Log or Outward Issue Log unavailable.');
+
+          const docNo = getNextRgpNumber(today);
+          const isCal = mode === 'rgp_cal';
+          const purposeText = isCal ? 'Calibration / Repair / Demo (RGP)' : 'Service / Field Work (RGP)';
+          const summaryStr = cartSnapshot.map((it) => `${it.itemName || it.itemCode} (${formatStockNumber(it.qty)} ${it.uom})`).join('; ');
+          const totalQty = Math.round(cartSnapshot.reduce((acc, it) => acc + (Number(it.qty) || 0), 0) * 100) / 100;
+
+          const docRow = freshDoc.headers.map(() => '');
+          const setD = (name, val) => {
+            const idx = freshDoc.headers.findIndex((h) => h.toLowerCase().trim() === name.toLowerCase());
+            if (idx >= 0) docRow[idx] = val;
+          };
+          setD('Doc No.', docNo);
+          setD('Doc Type', 'Returnable Gate Pass (RGP)');
+          setD('Doc Date', today);
+          setD('Party Name', engineer + ' — ' + destination);
+          setD('Ref / PO / WO No.', refNo || '-');
+          setD('Purpose / Movement', purposeText);
+          setD('Items & Serial / Batch Summary', summaryStr);
+          setD('Total Qty', String(totalQty));
+          setD('Expected Return / Valid Date', returnDate || '');
+          setD('Document Status', 'Pending Return (RGP)');
+          setD('Actual Return Date', '');
+          setD('Remarks', [remarks, 'Issued by: ' + issuedBy].filter(Boolean).join(' · '));
+
+          await postGas({ action: 'append', sheet: 'Document Log', values: docRow, passcode: codeToUse });
+
+          const mstUpdates = [];
+          const outRows = [];
+          let nextIssSeq = getNextIssueId(today);
+          const fy = getFiscalYearCode(today);
+          const oCol = (n) => freshOut.headers.indexOf(n);
+
+          cartSnapshot.forEach((item) => {
+            const target = freshMst.rows.find((r) => r.rowNumber === item.rowNumber);
+            let prevAvail = item.avail;
+            let nextAvail = Math.max(0, Math.round((item.avail - item.qty) * 100) / 100);
+            let fromLoc = item.location;
+
+            if (target) {
+              const copy = Array.from({ length: freshMst.headers.length }, (_, i) => (target.cells[i] == null ? '' : String(target.cells[i])));
+              const iAvail = mCol('Available Stock');
+              const iOut = mCol('Outward');
+              const iStatus = mCol('Stock Status');
+              const iIssTo = mCol('Issued To (WO / Device S/N)');
+              const iLoc = mCol('Stock Location');
+              const iRem = mCol('Remarks');
+
+              if (iLoc >= 0) fromLoc = copy[iLoc] || fromLoc;
+              if (iAvail >= 0) {
+                prevAvail = parseCleanNumber(copy[iAvail]);
+                nextAvail = Math.max(0, Math.round((prevAvail - item.qty) * 100) / 100);
+                copy[iAvail] = formatStockNumber(nextAvail);
+              }
+              if (iOut >= 0) {
+                const curOut = copy[iOut].trim();
+                if (/^-?\d+(\.\d+)?$/.test(curOut)) {
+                  copy[iOut] = formatStockNumber(parseCleanNumber(curOut) + item.qty);
+                } else {
+                  copy[iOut] = 'Yes';
+                }
+              }
+              if (iStatus >= 0) copy[iStatus] = nextAvail > 0 ? 'IN' : 'OUT';
+              if (iIssTo >= 0) copy[iIssTo] = `${docNo} · ${engineer}`;
+              if (iRem >= 0) {
+                const note = `Issued via ${docNo} to ${engineer} (${destination}) on ${today}`;
+                copy[iRem] = copy[iRem].trim() ? `${copy[iRem].trim()} | ${note}` : note;
+              }
+              mstUpdates.push({ row: target.rowNumber, values: copy });
+            }
+
+            nextIssSeq += 1;
+            const issId = `ISS/${fy}/${String(nextIssSeq).padStart(3, '0')}`;
+            const oArr = freshOut.headers.map(() => '');
+            const setO = (n, v) => { const idx = oCol(n); if (idx >= 0) oArr[idx] = v; };
+            setO('Issue ID', issId);
+            setO('Issue Date', today);
+            setO('Item Code', item.itemCode);
+            setO('Item Name', item.itemName);
+            setO('Stock Code / Internal Batch', item.stockCode || '-');
+            setO('Supplier Batch / Serial No.', item.serial || '-');
+            setO('Qty Issued', formatStockNumber(item.qty));
+            setO('UOM', item.uom || 'Nos');
+            setO('Work Order / Device Serial No.', docNo);
+            setO('Equipment Model', refNo || destination);
+            setO('Issued By', issuedBy);
+            setO('Received By', engineer);
+            setO('QA Released Verified', 'Yes');
+            setO('Remarks', `Deducted via RGP ${docNo} (${purposeText}) — ${destination}${remarks ? ' | ' + remarks : ''}`);
+            outRows.push({ oArr, item, prevAvail, nextAvail, fromLoc });
+          });
+
+          if (mstUpdates.length > 0) {
+            await postGas({ action: 'batchUpdate', sheet: 'Master Inventory', updates: mstUpdates, passcode: codeToUse });
+            mstUpdates.forEach((u) => {
+              const cached = freshMst.rows.find((r) => r.rowNumber === u.row);
+              if (cached) cached.cells = u.values.slice(0, freshMst.headers.length);
+            });
+            await idbSaveSheet('Master Inventory', freshMst);
+          }
+
+          for (const entry of outRows) {
+            await postGas({ action: 'append', sheet: 'Outward Issue Log', values: entry.oArr, passcode: codeToUse });
+            recordActivityLog({
+              eventType: 'RGP_OUT',
+              refNo: docNo,
+              itemCode: entry.item.itemCode,
+              itemName: entry.item.itemName,
+              stockCode: entry.item.stockCode || entry.item.serial,
+              qty: '-' + formatStockNumber(entry.item.qty),
+              uom: entry.item.uom,
+              fromLocation: entry.fromLoc,
+              toLocation: destination,
+              engineer,
+              prevStock: formatStockNumber(entry.prevAvail),
+              newStock: formatStockNumber(entry.nextAvail),
+              performedBy: issuedBy,
+              source: isCal ? 'RGP Calibration / Demo' : 'RGP Service Out',
+              remarks: remarks || purposeText
+            }, codeToUse);
+          }
+
+          state.passcode = codeToUse;
+          try { sessionStorage.setItem('pc', codeToUse); } catch {}
+          updatePasscodeUi();
+
+          openRgpSlipPreview({
+            docNo,
+            docDate: today,
+            party: engineer,
+            destination,
+            purpose: purposeText,
+            refNo,
+            dueDate: returnDate || '-',
+            issuedBy,
+            remarks,
+            status: 'Pending Return (RGP)',
+            items: cartSnapshot
+          });
+
+          state.gp.cart = [];
+          $('gpRemarks').value = '';
+          $('gpRefNo').value = '';
+          showToast(`Issued ${docNo} (${cartSnapshot.length} item${cartSnapshot.length === 1 ? '' : 's'}) & deducted Master Stock.`);
+        }
+
+        await ensureSheetsLoaded(['Document Log', 'Outward Issue Log', 'Master Inventory', 'Stock Summary & ROP'], true);
+        state.gp.submitting = false;
+        renderAll();
+      } catch (err) {
+        state.gp.submitting = false;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/passcode/i.test(msg)) {
+          state.passcode = '';
+          try { sessionStorage.removeItem('pc'); } catch {}
+          updatePasscodeUi();
+          state.pendingCallback = (c) => exec(c);
+          openPasscodeModal(msg);
+        } else {
+          errBox.textContent = msg;
+          errBox.classList.remove('hidden');
+        }
+        renderGpModeUi();
+      }
+    };
+
+    runWithPasscode(exec);
+  }
+
+  function eventTypeMeta(type) {
+    const t = String(type || '').toUpperCase();
+    if (t === 'RGP_OUT') return { label: 'RGP OUT', cls: 'act-badge-rgp-out' };
+    if (t === 'RGP_RETURN') return { label: 'RGP RETURN', cls: 'act-badge-rgp-return' };
+    if (t === 'LOCATION_TRANSFER') return { label: 'TRANSFER', cls: 'act-badge-transfer' };
+    if (t === 'STOCK_RESTORE') return { label: 'RESTORED', cls: 'act-badge-rgp-return' };
+    if (t === 'INWARD') return { label: 'INWARD / GRN', cls: 'act-badge-inward' };
+    if (t === 'INWARD_SYNC') return { label: 'INWARD SYNC', cls: 'act-badge-inward' };
+    if (t === 'WEEKLY_AUDIT') return { label: 'WEEKLY AUDIT', cls: 'act-badge-rgp-return' };
+    if (t === 'OUTWARD_ISSUE') return { label: 'OUTWARD', cls: 'act-badge-outward' };
+    if (t === 'IQC_UPDATE') return { label: 'IQC / QA', cls: 'act-badge-transfer' };
+    if (t === 'SERVICE') return { label: 'SERVICE', cls: 'act-badge-neutral' };
+    return { label: t || 'EVENT', cls: 'act-badge-neutral' };
+  }
+
+  function buildUnifiedActivityLog() {
+    const events = [];
+    const seen = new Set();
+    const push = (ev) => {
+      const key = ev.eventId || `${ev.eventType}|${ev.timestamp}|${ev.refNo}|${ev.itemCode}|${ev.qty}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      events.push(ev);
+    };
+
+    // 1. Permanent Google Sheet Activity Log (if redeployed)
+    const actSheet = state.cache['Activity Log'];
+    if (actSheet && Array.isArray(actSheet.rows)) {
+      const idx = (n) => actSheet.headers.indexOf(n);
+      actSheet.rows.forEach((r) => {
+        const g = (n) => { const i = idx(n); return i >= 0 ? String(r.cells[i] || '').trim() : ''; };
+        if (!g('Timestamp') && !g('Event Type') && !g('Ref / Doc No.')) return;
+        push({
+          eventId: g('Event ID'),
+          timestamp: g('Timestamp'),
+          eventType: g('Event Type'),
+          refNo: g('Ref / Doc No.'),
+          itemCode: g('Item Code'),
+          itemName: g('Item Name'),
+          stockCode: g('Stock Code / S/N'),
+          qty: g('Qty'),
+          uom: g('UOM'),
+          fromLocation: g('From Location'),
+          toLocation: g('To Location / Site'),
+          engineer: g('Engineer / Party'),
+          prevStock: g('Prev Stock'),
+          newStock: g('New Stock'),
+          performedBy: g('Performed By'),
+          source: g('Source') || 'Sheet',
+          remarks: g('Remarks')
+        });
+      });
+    }
+
+    // 2. Local Activity Log (instant audit capture even before sheet redeploy)
+    state.gp.localLog.forEach((rec) => push(rec));
+
+    // 3. Outward Issue Log (live register)
+    const out = state.cache['Outward Issue Log'];
+    if (out) {
+      const g = (r, n) => { const i = out.headers.indexOf(n); return i >= 0 ? String(r.cells[i] || '').trim() : ''; };
+      out.rows.forEach((r) => {
+        const rem = g(r, 'Remarks');
+        const isRgp = /rgp/i.test(rem) || /rgp/i.test(g(r, 'Work Order / Device Serial No.'));
+        push({
+          eventId: 'OUT-' + (g(r, 'Issue ID') || r.rowNumber),
+          timestamp: g(r, 'Issue Date'),
+          eventType: isRgp ? 'RGP_OUT' : 'OUTWARD_ISSUE',
+          refNo: g(r, 'Issue ID') + (g(r, 'Work Order / Device Serial No.') ? ' / ' + g(r, 'Work Order / Device Serial No.') : ''),
+          itemCode: g(r, 'Item Code'),
+          itemName: g(r, 'Item Name'),
+          stockCode: g(r, 'Stock Code / Internal Batch'),
+          qty: g(r, 'Qty Issued') ? '-' + g(r, 'Qty Issued') : '',
+          uom: g(r, 'UOM'),
+          fromLocation: 'Master Store',
+          toLocation: g(r, 'Equipment Model') || g(r, 'Work Order / Device Serial No.'),
+          engineer: g(r, 'Received By'),
+          prevStock: '',
+          newStock: '',
+          performedBy: g(r, 'Issued By'),
+          source: 'Outward Issue Log',
+          remarks: rem
+        });
+      });
+    }
+
+    // 4. Document Log (RGPs & returns)
+    const dlog = state.cache['Document Log'];
+    if (dlog) {
+      const hLow = dlog.headers.map((x) => x.toLowerCase().trim());
+      const f = (t) => hLow.findIndex((x) => x.includes(t));
+      const iDoc = f('doc no'), iType = f('doc type'), iDate = f('doc date'), iParty = f('party');
+      const iItems = f('item'), iQty = f('total qty'), iStat = f('status'), iRet = hLow.findIndex((x) => x.includes('actual') && x.includes('return'));
+      const iRem = f('remark');
+      dlog.rows.forEach((r) => {
+        const typ = iType >= 0 ? String(r.cells[iType] || '').trim() : '';
+        if (!/rgp|returnable/i.test(typ)) return;
+        const docNo = iDoc >= 0 ? String(r.cells[iDoc] || '').trim() : ('Doc Row ' + r.rowNumber);
+        const docDate = iDate >= 0 ? String(r.cells[iDate] || '').trim() : '';
+        const party = iParty >= 0 ? String(r.cells[iParty] || '').trim() : '';
+        const items = iItems >= 0 ? String(r.cells[iItems] || '').trim() : '';
+        const qty = iQty >= 0 ? String(r.cells[iQty] || '').trim() : '';
+        const stat = iStat >= 0 ? String(r.cells[iStat] || '').trim() : '';
+        const retDate = iRet >= 0 ? String(r.cells[iRet] || '').trim() : '';
+        const rem = iRem >= 0 ? String(r.cells[iRem] || '').trim() : '';
+        push({
+          eventId: 'DOC-OUT-' + docNo + '-' + r.rowNumber,
+          timestamp: docDate,
+          eventType: 'RGP_OUT',
+          refNo: docNo,
+          itemCode: '',
+          itemName: items,
+          stockCode: '',
+          qty: qty ? '-' + qty : '',
+          uom: '',
+          fromLocation: 'Store',
+          toLocation: party,
+          engineer: party,
+          prevStock: '',
+          newStock: '',
+          performedBy: '',
+          source: 'Document Log',
+          remarks: [typ, stat, rem].filter(Boolean).join(' · ')
+        });
+        if (retDate || /returned|closed/i.test(stat)) {
+          push({
+            eventId: 'DOC-RET-' + docNo + '-' + r.rowNumber,
+            timestamp: retDate || docDate,
+            eventType: 'RGP_RETURN',
+            refNo: docNo,
+            itemCode: '',
+            itemName: items,
+            stockCode: '',
+            qty: qty ? '+' + qty : '',
+            uom: '',
+            fromLocation: party,
+            toLocation: 'Master Store',
+            engineer: party,
+            prevStock: '',
+            newStock: '',
+            performedBy: '',
+            source: 'Document Log',
+            remarks: 'Returned / Closed'
+          });
+        }
+      });
+    }
+
+    // 5. Inward Register (GRN Receipts)
+    const inw = state.cache['Inward Register'];
+    if (inw) {
+      const g = (r, n) => { const i = inw.headers.indexOf(n); return i >= 0 ? String(r.cells[i] || '').trim() : ''; };
+      inw.rows.forEach((r) => {
+        const dt = g(r, 'Receipt Date') || g(r, 'Invoice Date');
+        const grn = g(r, 'GRN No.') || g(r, 'Invoice No');
+        if (!dt && !grn) return;
+        push({
+          eventId: 'INW-' + r.rowNumber + '-' + grn,
+          timestamp: dt,
+          eventType: 'INWARD',
+          refNo: grn,
+          itemCode: g(r, 'Item Code'),
+          itemName: g(r, 'Item Description'),
+          stockCode: g(r, 'Supplier Batch / Serial No.'),
+          qty: g(r, 'Quantity') ? '+' + g(r, 'Quantity') : '',
+          uom: g(r, 'Unit'),
+          fromLocation: g(r, 'Vendor Name'),
+          toLocation: 'Inward / IQC',
+          engineer: g(r, 'IQC Inspector & Date'),
+          prevStock: '',
+          newStock: '',
+          performedBy: '',
+          source: 'Inward Register',
+          remarks: g(r, 'IQC Status') ? 'IQC: ' + g(r, 'IQC Status') : ''
+        });
+      });
+    }
+
+    // 6. Service Log
+    const srv = state.cache['Service Log'];
+    if (srv) {
+      const g = (r, n) => {
+        const idx = srv.headers.findIndex((h) => h.toLowerCase().includes(n.toLowerCase()));
+        return idx >= 0 ? String(r.cells[idx] || '').trim() : '';
+      };
+      srv.rows.forEach((r) => {
+        const dt = g(r, 'date');
+        const id = g(r, 'report') || g(r, 'id') || ('SRV-' + r.rowNumber);
+        if (!dt && !id) return;
+        push({
+          eventId: 'SRV-' + r.rowNumber + '-' + id,
+          timestamp: dt,
+          eventType: 'SERVICE',
+          refNo: id,
+          itemCode: g(r, 'serial'),
+          itemName: g(r, 'model') || g(r, 'equipment'),
+          stockCode: '',
+          qty: '',
+          uom: '',
+          fromLocation: '',
+          toLocation: g(r, 'hospital') || g(r, 'customer'),
+          engineer: g(r, 'engineer'),
+          prevStock: '',
+          newStock: '',
+          performedBy: g(r, 'engineer'),
+          source: 'Service Log',
+          remarks: g(r, 'nature') || g(r, 'status')
+        });
+      });
+    }
+
+    events.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+    return events;
+  }
+
+  function getFilteredActivityLog() {
+    const { logType, logSearch, logFrom, logTo } = state.gp;
+    const q = (logSearch || '').trim().toLowerCase();
+    return buildUnifiedActivityLog().filter((ev) => {
+      if (logType && logType !== 'all' && ev.eventType.toUpperCase() !== logType) return false;
+      const evDate = String(ev.timestamp || '').slice(0, 10);
+      if (logFrom && /^\d{4}-\d{2}-\d{2}$/.test(evDate) && evDate < logFrom) return false;
+      if (logTo && /^\d{4}-\d{2}-\d{2}$/.test(evDate) && evDate > logTo) return false;
+      if (!q) return true;
+      return [
+        ev.eventId, ev.eventType, ev.refNo, ev.itemCode, ev.itemName,
+        ev.stockCode, ev.fromLocation, ev.toLocation, ev.engineer, ev.performedBy, ev.source, ev.remarks
+      ].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }
+
+  function renderGpActivityLog() {
+    const wrap = $('gpLogTableWrap');
+    const note = $('gpLogSheetNote');
+    if (!wrap) return;
+
+    if (state.gp.activitySheetUnavailable) {
+      note.classList.remove('hidden');
+      note.textContent = 'Showing live combined logs + local audit trail. To permanently sync the dedicated "Activity Log" tab to Google Sheets across all devices, paste the updated vercel.gs in Apps Script and create a new deployment.';
+    } else {
+      note.classList.add('hidden');
+    }
+
+    const rows = getFilteredActivityLog();
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="gp-empty">No activity events match the current filters.</div>';
+      return;
+    }
+
+    const shown = rows.slice(0, 250);
+    wrap.innerHTML = `
+      <table class="act-tbl">
+        <thead>
+          <tr>
+            <th>Date / Time</th>
+            <th>Event</th>
+            <th>Ref / Doc No.</th>
+            <th>Item / Serial</th>
+            <th>Qty</th>
+            <th>From → To / Site</th>
+            <th>Engineer / By</th>
+            <th>Stock Δ</th>
+            <th>Source &amp; Remarks</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${shown.map((ev) => {
+            const m = eventTypeMeta(ev.eventType);
+            const route = [ev.fromLocation, ev.toLocation].filter(Boolean).join(' → ');
+            const delta = (ev.prevStock || ev.newStock) ? `${ev.prevStock || '?'} → ${ev.newStock || '?'}` : '';
+            return `
+              <tr>
+                <td class="mono" style="white-space:nowrap;">${escHtml(ev.timestamp || '-')}</td>
+                <td><span class="act-badge ${m.cls}">${escHtml(m.label)}</span></td>
+                <td class="mono">${escHtml(ev.refNo || '-')}</td>
+                <td>
+                  ${ev.itemCode ? `<span class="mono" style="font-weight:700;">${escHtml(ev.itemCode)}</span> · ` : ''}
+                  ${escHtml(ev.itemName || '-')}
+                  ${ev.stockCode ? `<div class="mono" style="font-size:10.5px;color:var(--text-muted);">${escHtml(ev.stockCode)}</div>` : ''}
+                </td>
+                <td class="mono" style="white-space:nowrap;">${escHtml([ev.qty, ev.uom].filter(Boolean).join(' ') || '-')}</td>
+                <td>${escHtml(route || '-')}</td>
+                <td>${escHtml([ev.engineer, ev.performedBy && ev.performedBy !== ev.engineer ? '(' + ev.performedBy + ')' : ''].filter(Boolean).join(' ') || '-')}</td>
+                <td class="mono" style="white-space:nowrap;">${escHtml(delta || '-')}</td>
+                <td><div style="font-weight:600;font-size:11px;color:var(--text-muted);">${escHtml(ev.source || '')}</div>${escHtml(ev.remarks || '')}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+      ${rows.length > 250 ? `<div style="padding:8px 12px;font-size:11.5px;color:var(--text-muted);">Showing newest 250 of ${rows.length} events. Use filters or Export CSV for the complete trail.</div>` : ''}
+    `;
+  }
+
+  function exportActivityLogCsv() {
+    const rows = getFilteredActivityLog();
+    if (rows.length === 0) {
+      showToast('No activity log rows to export.');
+      return;
+    }
+    const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const lines = [ACTIVITY_LOG_HEADERS.map(esc).join(',')];
+    rows.forEach((ev) => {
+      lines.push([
+        ev.eventId, ev.timestamp, ev.eventType, ev.refNo, ev.itemCode, ev.itemName,
+        ev.stockCode, ev.qty, ev.uom, ev.fromLocation, ev.toLocation,
+        ev.engineer, ev.prevStock, ev.newStock, ev.performedBy, ev.source, ev.remarks
+      ].map(esc).join(','));
+    });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SMD_ISO_Activity_Log_${formatIsoDate(new Date())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${rows.length} activity events to CSV.`);
+  }
+
+  function printActivityLogReport() {
+    const rows = getFilteredActivityLog().slice(0, 200);
+    if (rows.length === 0) {
+      showToast('No activity log rows to print.');
+      return;
+    }
+    const html = `
+      <div class="gp-slip">
+        <div class="gp-slip-head">
+          <div class="gp-slip-brand">
+            <img src="/assets/smd-logo.png" alt="Sastha Medistek" />
+            <div>
+              <div style="font-weight:800;font-size:14px;color:#0f172a;">Sastha Medistek Devices Private Limited</div>
+              <div style="font-size:10.5px;color:#475569;">ISO 13485 Stock &amp; Gate Pass Activity Audit Trail</div>
+            </div>
+          </div>
+          <div class="gp-slip-title">
+            <div class="gp-slip-pill">ACTIVITY AUDIT REPORT</div>
+            <div style="font-size:11px;color:#475569;margin-top:4px;">Generated: ${escHtml(formatIsoDate(new Date()))} · ${rows.length} entries</div>
+          </div>
+        </div>
+        <table class="gp-slip-tbl">
+          <thead>
+            <tr>
+              <th>Date / Time</th>
+              <th>Event</th>
+              <th>Ref / Doc</th>
+              <th>Item</th>
+              <th>Qty</th>
+              <th>From → To</th>
+              <th>Engineer</th>
+              <th>Stock Δ</th>
+              <th>Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((ev) => `
+              <tr>
+                <td class="mono">${escHtml(ev.timestamp || '-')}</td>
+                <td>${escHtml(eventTypeMeta(ev.eventType).label)}</td>
+                <td class="mono">${escHtml(ev.refNo || '-')}</td>
+                <td>${escHtml([ev.itemCode, ev.itemName].filter(Boolean).join(' · ') || '-')}</td>
+                <td class="mono">${escHtml([ev.qty, ev.uom].filter(Boolean).join(' ') || '-')}</td>
+                <td>${escHtml([ev.fromLocation, ev.toLocation].filter(Boolean).join(' → ') || '-')}</td>
+                <td>${escHtml(ev.engineer || ev.performedBy || '-')}</td>
+                <td class="mono">${escHtml((ev.prevStock || ev.newStock) ? `${ev.prevStock || '?'}→${ev.newStock || '?'}` : '-')}</td>
+                <td>${escHtml(ev.remarks || '')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div class="gp-slip-foot">
+          <span>ISO 13485 Controlled Audit Trail · SMD-ACT-LOG</span>
+          <span>Filter: ${escHtml(state.gp.logType || 'all')}</span>
+        </div>
+      </div>
+    `;
+    $('printPreviewTitle').textContent = 'ISO 13485 Stock Activity Audit Report';
+    $('printPreviewSubtitle').textContent = rows.length + ' entries ready to print';
+    $('printPreviewBody').innerHTML = html;
+    $('printStage').innerHTML = html;
+    $('printPreviewBackdrop').classList.remove('hidden');
+  }
+
+  function renderGatePassView() {
+    const { pending, unrestored } = getGpRgpEntries();
+    const { officeLocations } = getMasterLocations();
+    const allLogs = buildUnifiedActivityLog();
+
+    const kpi = $('gpKpiStrip');
+    if (kpi) {
+      kpi.textContent = '';
+      [
+        { label: 'Active RGPs Out', value: String(pending.length), sub: 'Items awaiting return', tone: pending.length > 0 ? 'warning' : 'positive' },
+        { label: 'Unrestored Returns', value: String(unrestored.length), sub: 'Pending stock add-back', tone: unrestored.length > 0 ? 'danger' : 'positive' },
+        { label: 'Office Locations', value: String(officeLocations.length), sub: 'Rooms / racks in Master', tone: 'neutral' },
+        { label: 'Activity Log Events', value: String(allLogs.length), sub: state.gp.activitySheetUnavailable ? 'Live + local trail' : 'Synced ISO audit trail', tone: 'neutral' }
+      ].forEach((m) => {
+        const cell = document.createElement('div');
+        cell.className = 'kpi-cell';
+        cell.innerHTML = `<p class="kpi-label">${escHtml(m.label)}</p><p class="kpi-value mono ${m.tone ? 'tone-' + m.tone : ''}">${escHtml(m.value)}</p><p class="kpi-sub">${escHtml(m.sub)}</p>`;
+        kpi.appendChild(cell);
+      });
+    }
+
+    document.querySelectorAll('#gpSubTabs .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.gpTab === state.gp.subTab);
+    });
+    $('gpPanelIssue').classList.toggle('hidden', state.gp.subTab !== 'issue');
+    $('gpPanelActive').classList.toggle('hidden', state.gp.subTab !== 'active');
+    $('gpPanelLog').classList.toggle('hidden', state.gp.subTab !== 'log');
+
+    if (state.gp.subTab === 'issue') {
+      renderGpModeUi();
+      renderGpPicker();
+      renderGpCart();
+    } else if (state.gp.subTab === 'active') {
+      renderGpActiveList();
+    } else {
+      renderGpActivityLog();
+    }
+  }
+
   function wireEvents() {
     $('themeToggleDesktop').onclick = () => applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     $('themeToggleMobile').onclick = () => applyTheme(state.theme === 'dark' ? 'light' : 'dark');
@@ -5134,6 +7028,7 @@
       renderAll();
       showToast('Refreshed all ISO 13485 alert sources.');
     };
+    $('alertsSyncMissingBtn').onclick = () => openInwardSyncModal();
     $('alertsPromoteBtn').onclick = () => runWithPasscode((c) => promoteAllApprovedToMaster(c));
     $('alertsFilterTabs').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-alert-cat]');
@@ -5141,6 +7036,37 @@
       state.alerts.cat = btn.dataset.alertCat;
       renderAlertsView();
     });
+
+    // Bulk Inward -> Master Sync modal events
+    $('inwardSyncCloseBtn').onclick = () => closeInwardSyncModal();
+    $('inwardSyncCancelBtn').onclick = () => closeInwardSyncModal();
+    $('inwardSyncBackdrop').addEventListener('click', (e) => {
+      if (e.target === $('inwardSyncBackdrop') && !state.audit.syncRunning) closeInwardSyncModal();
+    });
+    $('inwardSyncSearch').addEventListener('input', (e) => {
+      state.audit.syncSearch = e.target.value || '';
+      renderInwardSyncTable();
+    });
+    $('inwardSyncIncludeMfg').onchange = (e) => {
+      state.audit.syncIncludeMfg = Boolean(e.target.checked);
+      rebuildInwardSyncRows();
+      renderInwardSyncTable();
+    };
+    $('inwardSyncSelCleanBtn').onclick = () => {
+      state.audit.syncSelected = new Set(
+        state.audit.syncRows.filter((r) => !r.possibleMatch).map((r) => r.inwardRow)
+      );
+      renderInwardSyncTable();
+    };
+    $('inwardSyncSelAllBtn').onclick = () => {
+      state.audit.syncSelected = new Set(state.audit.syncRows.map((r) => r.inwardRow));
+      renderInwardSyncTable();
+    };
+    $('inwardSyncClearBtn').onclick = () => {
+      state.audit.syncSelected.clear();
+      renderInwardSyncTable();
+    };
+    $('inwardSyncCommitBtn').onclick = () => commitInwardSyncToMaster();
 
     // Service Log events
     $('docSaveSheetBtn').onclick = saveServiceReportToSheet;
@@ -5391,6 +7317,55 @@
     $('scanPanelIssue').addEventListener('submit', submitQuickIssue);
     $('scanPanelIqc').addEventListener('submit', submitQuickIqc);
 
+    // Gate Pass, Internal Transfer & ISO Activity Log events
+    $('gpReloadBtn').onclick = async () => {
+      await ensureSheetsLoaded(['Master Inventory', 'Document Log', 'Outward Issue Log', 'Inward Register', 'Service Log', 'Activity Log'], true);
+      showToast('Reloaded live registers for Gate Pass & Activity Log.');
+      renderAll();
+    };
+    document.querySelectorAll('#gpSubTabs .seg-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.gp.subTab = btn.dataset.gpTab || 'issue';
+        renderGatePassView();
+      };
+    });
+    document.querySelectorAll('.gp-mode-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.gp.mode = btn.dataset.gpMode || 'rgp_service';
+        $('gpErrorBox').classList.add('hidden');
+        renderGpModeUi();
+        renderGpCart();
+      };
+    });
+    $('gpItemSearch').addEventListener('input', (e) => {
+      state.gp.search = e.target.value || '';
+      renderGpPicker();
+    });
+    $('gpClearCartBtn').onclick = () => {
+      state.gp.cart = [];
+      renderGpCart();
+      renderGpPicker();
+    };
+    $('gpForm').addEventListener('submit', submitGatePassOrTransfer);
+    $('gpLogType').onchange = (e) => {
+      state.gp.logType = e.target.value || 'all';
+      renderGpActivityLog();
+    };
+    $('gpLogSearch').addEventListener('input', (e) => {
+      state.gp.logSearch = e.target.value || '';
+      renderGpActivityLog();
+    });
+    $('gpLogFrom').onchange = (e) => {
+      state.gp.logFrom = e.target.value || '';
+      renderGpActivityLog();
+    };
+    $('gpLogTo').onchange = (e) => {
+      state.gp.logTo = e.target.value || '';
+      renderGpActivityLog();
+    };
+    $('gpLogExportBtn').onclick = exportActivityLogCsv;
+    $('gpLogPrintBtn').onclick = printActivityLogReport;
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!$('billViewerBackdrop').classList.contains('hidden')) closeBillViewer();
@@ -5401,14 +7376,735 @@
         if (!$('printPreviewBackdrop').classList.contains('hidden')) $('printPreviewBackdrop').classList.add('hidden');
         if (!$('drawerBackdrop').classList.contains('hidden')) closeDrawer();
         if (!$('scannerBackdrop').classList.contains('hidden')) closeScanner();
+        if (!$('inwardSyncBackdrop').classList.contains('hidden') && !state.audit.syncRunning) closeInwardSyncModal();
         if (!$('passcodeBackdrop').classList.contains('hidden')) closePasscodeModal();
       }
     });
   }
 
+  // =========================================================================
+  // MISSING INWARD -> MASTER SYNC & WEEKLY CATEGORY AUDIT AUTO-ALARM
+  // =========================================================================
+  const WEEKLY_AUDIT_STORAGE_KEY = 'smd_weekly_audit_v1';
+  const DEFAULT_MASTER_CATEGORIES = [
+    'X-Ray Systems',
+    'X-Ray Accessories',
+    'X-Ray Electronics',
+    'Mechanical Stands & Tables',
+    'Mechanical Assemblies',
+    'Radiation Protection',
+    'Test Instruments',
+    'Electrical Components',
+    'IT & Software',
+    'Workshop Tools',
+    'Raw Materials & Steel',
+    'Hardware & Fasteners',
+    'Consumables & Safety',
+    'Scrap / Unlisted'
+  ];
+
+  function loadWeeklyAuditState() {
+    try {
+      const raw = localStorage.getItem(WEEKLY_AUDIT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          state.audit.intervalDays = Math.max(1, Number(parsed.intervalDays) || 7);
+          state.audit.startDate = parsed.startDate || formatIsoDate(new Date());
+          state.audit.auditor = String(parsed.auditor || '');
+          state.audit.categories = parsed.categories && typeof parsed.categories === 'object' ? parsed.categories : {};
+          state.audit.notifiedDate = String(parsed.notifiedDate || '');
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    state.audit.intervalDays = 7;
+    state.audit.startDate = formatIsoDate(new Date());
+    state.audit.auditor = '';
+    state.audit.categories = {};
+    state.audit.notifiedDate = '';
+  }
+
+  function saveWeeklyAuditState() {
+    try {
+      localStorage.setItem(WEEKLY_AUDIT_STORAGE_KEY, JSON.stringify({
+        intervalDays: state.audit.intervalDays,
+        startDate: state.audit.startDate,
+        auditor: state.audit.auditor,
+        categories: state.audit.categories,
+        notifiedDate: state.audit.notifiedDate
+      }));
+    } catch {
+      // ignore
+    }
+  }
+
+  function addDaysIso(dateStr, days) {
+    const d = parseDateSafe(dateStr) || new Date();
+    d.setDate(d.getDate() + Number(days || 0));
+    return formatIsoDate(d);
+  }
+
+  function getMasterCategoriesList() {
+    const set = new Set(DEFAULT_MASTER_CATEGORIES);
+    const mst = state.cache['Master Inventory'];
+    if (mst) {
+      const iCat = mst.headers.indexOf('Category');
+      if (iCat >= 0) {
+        mst.rows.forEach((r) => {
+          const c = String(r.cells[iCat] || '').trim();
+          if (c && c !== '-') set.add(c);
+        });
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }
+
+  function suggestMasterCategory(desc, purpose) {
+    const d = String(desc || '').toLowerCase();
+    const p = String(purpose || '').toLowerCase();
+    if (/lead\s*(sheet|glass|goggle|apron|collar|shield|glove)|radiation|barite|thyroid/i.test(d)) return 'Radiation Protection';
+    if (/x-?ray\s*tube|e7239|collimator|lbd|bucky\s*grid|grid\b|receptacle|hv\s*cable|fork\s*toshiba|casette|cassette/i.test(d)) return 'X-Ray Accessories';
+    if (/flat\s*panel|detector|generator\s*(15|32|5)kw|mobile\s*x-?ray|fixed\s*x-?ray|dr\s*system|xr15|xr32/i.test(d)) return 'X-Ray Systems';
+    if (/pcb|board|controller|inverter|driver|display\s*module|touch\s*screen|firmware|sensor/i.test(d)) return 'X-Ray Electronics';
+    if (/bucky\s*table|column\s*stand|stand|table|trolley|gantry|bracket|mount/i.test(d)) return 'Mechanical Stands & Tables';
+    if (/vernier|caliper|multimeter|thermometer|dosimeter|kvp\s*meter|meter|oscilloscope|lux|gauge|tester|megger|clamp\s*meter|weighing|scale/i.test(d)) return 'Test Instruments';
+    if (/laptop|desktop|computer|monitor|router|ssd|ram|ups|software|printer|scanner|usb|hdmi|network|ethernet/i.test(d)) return 'IT & Software';
+    if (/mcb|relay|contactor|switch|wire|cable|fuse|breaker|plug|socket|smps|power\s*supply|connector|terminal|capacitor|resistor|battery/i.test(d)) return 'Electrical Components';
+    if (/gloves|mat\b|wd\s*-?40|oil|grease|tape|tissue|wipe|cleaner|thinner|paint|epoxy|adhesive|label|ribbon|bag|box|safety|helmet|mask|shoe/i.test(d)) return 'Consumables & Safety';
+    if (/bolt|nut|screw|washer|stud|fastener|rivet|anchor|circlip|allen/i.test(d)) return 'Hardware & Fasteners';
+    if (/ms\s*(sheet|plate|rod|angle|pipe|bar)|ss\s*(sheet|plate|rod|pipe)|aluminium|aluminum|steel|channel|tube|acrylic|pvc\s*pipe|lead\b/i.test(d)) return 'Raw Materials & Steel';
+    if (/drill|grinder|wrench|spanner|plier|cutter|screwdriver|hammer|file\b|soldering|heat\s*gun|crimper|tool|saw\b|level|allen\s*key|socket\s*set/i.test(d)) return 'Workshop Tools';
+    if (/clamp|shaft|bearing|pulley|bush|sprocket|gear|fabrication|machin|weld|frame|assembly/i.test(d)) return 'Mechanical Assemblies';
+    if (/tool/i.test(p)) return 'Workshop Tools';
+    if (/mfg|equip/i.test(p)) return 'Mechanical Assemblies';
+    return 'X-Ray Accessories';
+  }
+
+  function normMatchText(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  function getMissingInwardForMaster(opts) {
+    const includeMfg = Boolean(opts && opts.includeMfg);
+    const inw = state.cache['Inward Register'];
+    const mst = state.cache['Master Inventory'];
+    if (!inw || !mst) return [];
+
+    const iCol = (n) => inw.headers.indexOf(n);
+    const mCol = (n) => mst.headers.indexOf(n);
+
+    const linkedGrns = new Set();
+    const linkedCodes = new Set();
+    const mstIndex = [];
+    const mGrn = mCol('GRN Ref'), mIc = mCol('Item Code'), mName = mCol('Item Name'), mRem = mCol('Remarks');
+
+    mst.rows.forEach((r) => {
+      const grn = mGrn >= 0 ? String(r.cells[mGrn] || '').trim().toLowerCase() : '';
+      const ic = mIc >= 0 ? String(r.cells[mIc] || '').trim().toLowerCase() : '';
+      const nm = mName >= 0 ? String(r.cells[mName] || '').trim() : '';
+      const rem = mRem >= 0 ? String(r.cells[mRem] || '').trim().toLowerCase() : '';
+      if (grn && grn !== '-' && ic && ic !== '-') linkedGrns.add(grn + '|' + ic);
+      if (ic && ic !== '-') linkedCodes.add(ic);
+      const grnMatches = rem.match(/grn\/\d{2}-\d{2}\/\d+/gi) || [];
+      grnMatches.forEach((g) => { if (ic && ic !== '-') linkedGrns.add(g.toLowerCase() + '|' + ic); });
+      if (nm) mstIndex.push({ ic: mIc >= 0 ? String(r.cells[mIc] || '').trim() : '', name: nm, norm: normMatchText(nm) });
+    });
+
+    const iPur = iCol('Bill purpose'), iIqc = iCol('IQC Status'), iGrn = iCol('GRN No.'),
+          iIc = iCol('Item Code'), iDesc = iCol('Item Description'), iQty = iCol('Quantity'),
+          iUnit = iCol('Unit'), iHsn = iCol('HSN / SAC'), iVnd = iCol('Vendor Name'),
+          iInv = iCol('Invoice No'), iDate = iCol('Receipt Date'), iInvDate = iCol('Invoice Date'),
+          iBatch = iCol('Supplier Batch / Serial No.'), iRev = iCol('Drawing / Spec Rev'),
+          iExp = iCol('Expiry / Cal Due Date');
+
+    const missing = [];
+    inw.rows.forEach((r) => {
+      const pur = iPur >= 0 ? String(r.cells[iPur] || '').trim() : '';
+      const isStockOrTool = /^(stock|tools)$/i.test(pur);
+      const isMfg = /equipment\s*mfg/i.test(pur);
+      if (!isStockOrTool && !(includeMfg && isMfg)) return;
+
+      const ic = iIc >= 0 ? String(r.cells[iIc] || '').trim() : '';
+      const desc = iDesc >= 0 ? String(r.cells[iDesc] || '').trim() : '';
+      const grn = iGrn >= 0 ? String(r.cells[iGrn] || '').trim() : '';
+      if (!desc && !ic) return;
+
+      // Already explicitly linked in Master Inventory
+      if (grn && grn !== '-' && ic && ic !== '-' && linkedGrns.has(grn.toLowerCase() + '|' + ic.toLowerCase())) return;
+      if (ic && ic !== '-' && linkedCodes.has(ic.toLowerCase())) return;
+
+      // Fuzzy duplicate hint against existing Master Inventory names
+      const descNorm = normMatchText(desc);
+      const words = descNorm.split(' ').filter((w) => w.length >= 4 && !/^(with|from|make|size|type|pack|nos|pcs|serial)$/.test(w));
+      let possibleMatch = '';
+      if (descNorm) {
+        const exactHit = mstIndex.find((m) => m.norm === descNorm);
+        if (exactHit) {
+          possibleMatch = `${exactHit.ic} (${exactHit.name.slice(0, 36)})`;
+        } else if (descNorm.length >= 7) {
+          const subHit = mstIndex.find((m) => m.norm.length >= 7 && (m.norm.includes(descNorm) || descNorm.includes(m.norm)));
+          if (subHit) {
+            possibleMatch = `${subHit.ic} (${subHit.name.slice(0, 36)})`;
+          } else if (words.length >= 2) {
+            const tokHit = mstIndex.find((m) => {
+              let hits = 0;
+              for (const w of words) { if (m.norm.includes(w)) hits++; }
+              return hits >= Math.min(3, words.length) && hits >= 2;
+            });
+            if (tokHit) possibleMatch = `${tokHit.ic} (${tokHit.name.slice(0, 36)})`;
+          }
+        }
+      }
+
+      const qtyRaw = iQty >= 0 ? String(r.cells[iQty] || '').trim() : '1';
+      const qtyNum = parseCleanNumber(qtyRaw);
+      missing.push({
+        inwardRow: r.rowNumber,
+        purpose: pur,
+        iqc: iIqc >= 0 ? String(r.cells[iIqc] || '').trim() : 'Pending IQC',
+        grn: grn && grn !== '-' ? grn : '',
+        invoiceNo: iInv >= 0 ? String(r.cells[iInv] || '').trim() : '',
+        date: (iDate >= 0 ? String(r.cells[iDate] || '').trim() : '') || (iInvDate >= 0 ? String(r.cells[iInvDate] || '').trim() : ''),
+        vendor: iVnd >= 0 ? String(r.cells[iVnd] || '').trim() : '',
+        itemCode: ic && ic !== '-' ? ic : ('INW-' + r.rowNumber),
+        desc: desc || ic,
+        hsn: iHsn >= 0 ? String(r.cells[iHsn] || '').trim() : '-',
+        qty: qtyNum > 0 ? qtyNum : 1,
+        unit: iUnit >= 0 ? (String(r.cells[iUnit] || '').trim() || 'Nos') : 'Nos',
+        batch: iBatch >= 0 ? String(r.cells[iBatch] || '').trim() : '-',
+        rev: iRev >= 0 ? String(r.cells[iRev] || '').trim() : '-',
+        exp: iExp >= 0 ? String(r.cells[iExp] || '').trim() : '',
+        suggestedCategory: suggestMasterCategory(desc, pur),
+        possibleMatch
+      });
+    });
+
+    return missing;
+  }
+
+  function computeCategoryAuditStats() {
+    const mst = state.cache['Master Inventory'];
+    if (!mst) return [];
+    const interval = Math.max(1, Number(state.audit.intervalDays) || 7);
+    const todayStr = formatIsoDate(new Date());
+    const todayMs = (parseDateSafe(todayStr) || new Date()).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const baseStart = state.audit.startDate || todayStr;
+
+    const iCat = mst.headers.indexOf('Category');
+    const iAvail = mst.headers.indexOf('Available Stock');
+    const iQa = mst.headers.indexOf('QA Release Status');
+    const iRem = mst.headers.indexOf('Remarks');
+    const iLoc = mst.headers.indexOf('Stock Location');
+
+    const map = new Map();
+    mst.rows.forEach((r) => {
+      const cat = (iCat >= 0 ? String(r.cells[iCat] || '').trim() : '') || 'Uncategorized';
+      if (!map.has(cat)) {
+        map.set(cat, { category: cat, skuCount: 0, inStockCount: 0, pendingAuditCount: 0 });
+      }
+      const entry = map.get(cat);
+      entry.skuCount += 1;
+      const avail = iAvail >= 0 ? parseCleanNumber(r.cells[iAvail]) : 0;
+      if (avail > 0) entry.inStockCount += 1;
+      const qa = iQa >= 0 ? String(r.cells[iQa] || '').trim() : '';
+      const rem = iRem >= 0 ? String(r.cells[iRem] || '').trim() : '';
+      const loc = iLoc >= 0 ? String(r.cells[iLoc] || '').trim() : '';
+      if (/quarantine/i.test(qa) || /pending 7-day|audit pending/i.test(rem) || /audit pending/i.test(loc)) {
+        entry.pendingAuditCount += 1;
+      }
+    });
+
+    const out = Array.from(map.values()).map((entry) => {
+      const rec = state.audit.categories[entry.category] || null;
+      const lastAuditedAt = rec && rec.lastAuditedAt ? rec.lastAuditedAt : '';
+      const nextDueDate = lastAuditedAt
+        ? addDaysIso(lastAuditedAt, interval)
+        : addDaysIso(baseStart, interval);
+      const dueMs = (parseDateSafe(nextDueDate) || new Date()).getTime();
+      const daysLeft = Math.ceil((dueMs - todayMs) / dayMs);
+      let status = 'ok';
+      if (daysLeft < 0) status = 'overdue';
+      else if (daysLeft === 0) status = 'due_today';
+      else if (daysLeft <= 2 || entry.pendingAuditCount > 0 || !lastAuditedAt) status = 'due_soon';
+      return {
+        ...entry,
+        lastAuditedAt,
+        auditor: rec && rec.auditor ? rec.auditor : '',
+        nextDueDate,
+        daysLeft,
+        status
+      };
+    });
+
+    const rank = { overdue: 0, due_today: 1, due_soon: 2, ok: 3 };
+    out.sort((a, b) => rank[a.status] - rank[b.status] || b.pendingAuditCount - a.pendingAuditCount || a.category.localeCompare(b.category));
+    return out;
+  }
+
+  function jumpToMasterCategory(catName) {
+    const mIdx = state.config.tabs.findIndex((t) => t.id === 'Master Inventory');
+    if (mIdx < 0) return;
+    selectTab(mIdx);
+    state.secondaryFilter = catName;
+    state.page = 1;
+    renderAll();
+  }
+
+  function markCategoryAudited(catName) {
+    const stats = computeCategoryAuditStats();
+    const row = stats.find((c) => c.category === catName);
+    const today = formatIsoDate(new Date());
+    const auditor = state.audit.auditor || 'QA / Stores';
+    state.audit.categories[catName] = {
+      lastAuditedAt: today,
+      auditor,
+      skuCount: row ? row.skuCount : 0
+    };
+    saveWeeklyAuditState();
+
+    recordActivityLog({
+      eventType: 'WEEKLY_AUDIT',
+      refNo: 'AUDIT-' + today,
+      itemName: catName,
+      qty: row ? String(row.skuCount) : '',
+      uom: 'SKUs',
+      engineer: auditor,
+      performedBy: auditor,
+      source: 'Weekly Audit Alarm',
+      remarks: `Completed ${state.audit.intervalDays}-day audit for category "${catName}" (next due ${addDaysIso(today, state.audit.intervalDays)})`
+    }, state.passcode);
+
+    showToast(`Marked "${catName}" audited (${today}). Next alarm: ${addDaysIso(today, state.audit.intervalDays)}.`);
+    renderAll();
+  }
+
+  function renderWeeklyAuditPanel(container) {
+    const stats = computeCategoryAuditStats();
+    const missingCount = getMissingInwardForMaster({ includeMfg: false }).length;
+    const overdueCount = stats.filter((c) => c.status === 'overdue' || c.status === 'due_today').length;
+    const notifState = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+
+    container.innerHTML = `
+      <div class="grid-card audit-ctrl-card">
+        <div class="audit-ctrl-head">
+          <div>
+            <h3 class="audit-ctrl-title">Weekly Stock &amp; Tools Audit Auto-Alarm</h3>
+            <p class="audit-ctrl-sub">Audit Master Inventory category by category. Marking a category audited resets its ${state.audit.intervalDays}-day alarm and logs to the ISO Activity Log.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${missingCount > 0 ? `<button type="button" class="btn btn-primary" id="auditPanelSyncBtn">Sync Missing Inward (${missingCount})</button>` : ''}
+            <button type="button" class="btn" id="auditNotifBtn">${notifState === 'granted' ? 'Browser Alarm Enabled' : (notifState === 'unsupported' ? 'In-App Alarm Active' : 'Enable Browser Alarm')}</button>
+          </div>
+        </div>
+        <div class="audit-ctrl-row">
+          <label class="gp-field">
+            <span>Audit Cycle (Days)</span>
+            <input type="number" id="auditIntervalInput" class="gp-input" min="1" max="90" value="${escHtml(String(state.audit.intervalDays))}" style="width:110px;" />
+          </label>
+          <label class="gp-field">
+            <span>Auditor Name</span>
+            <input type="text" id="auditAuditorInput" class="gp-input" placeholder="e.g. QA / Stores" value="${escHtml(state.audit.auditor)}" />
+          </label>
+          <label class="gp-field">
+            <span>Cycle Start Date</span>
+            <input type="date" id="auditStartInput" class="gp-input" value="${escHtml(state.audit.startDate)}" />
+          </label>
+          <button type="button" class="btn" id="auditSaveCfgBtn">Save Alarm Schedule</button>
+        </div>
+      </div>
+
+      <div class="grid-card gp-card">
+        <div class="gp-card-head">
+          <h3 class="gp-card-title">Category-Wise Audit Tracker (${stats.length} categories)</h3>
+          <span class="gp-card-hint">${overdueCount > 0 ? `${overdueCount} overdue / due today` : `Next weekly check active`}</span>
+        </div>
+        <div class="act-tbl-wrap">
+          <table class="act-tbl audit-cat-tbl">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>SKUs</th>
+                <th>In Stock</th>
+                <th>Pending Audit</th>
+                <th>Last Audited</th>
+                <th>Next Due</th>
+                <th>Status</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stats.map((c) => {
+                const badgeCls = c.status === 'overdue' ? 'act-badge-outward'
+                  : (c.status === 'due_today' ? 'act-badge-rgp-out'
+                  : (c.status === 'due_soon' ? 'act-badge-transfer' : 'act-badge-rgp-return'));
+                const badgeTxt = c.status === 'overdue' ? `OVERDUE ${Math.abs(c.daysLeft)}D`
+                  : (c.status === 'due_today' ? 'DUE TODAY'
+                  : (c.status === 'due_soon' ? `DUE IN ${c.daysLeft}D` : 'AUDITED OK'));
+                return `
+                  <tr>
+                    <td><strong>${escHtml(c.category)}</strong></td>
+                    <td class="mono">${c.skuCount}</td>
+                    <td class="mono">${c.inStockCount}</td>
+                    <td class="mono">${c.pendingAuditCount > 0 ? `<strong style="color:var(--warn);">${c.pendingAuditCount}</strong>` : '0'}</td>
+                    <td class="mono">${escHtml(c.lastAuditedAt || 'Never')}${c.auditor ? `<div style="font-size:10.5px;color:var(--text-muted);">${escHtml(c.auditor)}</div>` : ''}</td>
+                    <td class="mono">${escHtml(c.nextDueDate)}</td>
+                    <td><span class="act-badge ${badgeCls}">${escHtml(badgeTxt)}</span></td>
+                    <td>
+                      <div class="audit-cat-actions">
+                        <button type="button" class="btn" data-audit-open="${escHtml(c.category)}" style="padding:5px 9px;font-size:12px;">Open Category</button>
+                        <button type="button" class="btn btn-primary" data-audit-done="${escHtml(c.category)}" style="padding:5px 9px;font-size:12px;">Mark Audited</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const syncBtn = $('auditPanelSyncBtn');
+    if (syncBtn) syncBtn.onclick = () => openInwardSyncModal();
+    const notifBtn = $('auditNotifBtn');
+    if (notifBtn) {
+      notifBtn.disabled = notifState === 'unsupported';
+      notifBtn.onclick = async () => {
+        if (typeof Notification === 'undefined') return;
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showToast('Weekly audit browser alarm enabled.');
+          maybeFireWeeklyAuditNotification(true);
+        } else {
+          showToast('Browser notifications blocked — in-app ISO Alerts remain active.');
+        }
+        renderWeeklyAuditPanel(container);
+      };
+    }
+    $('auditSaveCfgBtn').onclick = () => {
+      const iv = Math.max(1, Math.min(90, Number($('auditIntervalInput').value) || 7));
+      state.audit.intervalDays = iv;
+      state.audit.auditor = $('auditAuditorInput').value.trim();
+      state.audit.startDate = $('auditStartInput').value.trim() || formatIsoDate(new Date());
+      saveWeeklyAuditState();
+      showToast(`Saved ${iv}-day audit alarm schedule.`);
+      renderAll();
+    };
+    container.querySelectorAll('button[data-audit-open]').forEach((b) => {
+      b.onclick = () => jumpToMasterCategory(b.dataset.auditOpen);
+    });
+    container.querySelectorAll('button[data-audit-done]').forEach((b) => {
+      b.onclick = () => markCategoryAudited(b.dataset.auditDone);
+    });
+  }
+
+  function maybeFireWeeklyAuditNotification(force) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const today = formatIsoDate(new Date());
+    if (!force && state.audit.notifiedDate === today) return;
+    const stats = computeCategoryAuditStats();
+    const dueCats = stats.filter((c) => c.status === 'overdue' || c.status === 'due_today');
+    const missingCount = getMissingInwardForMaster({ includeMfg: false }).length;
+    if (dueCats.length === 0 && missingCount === 0) return;
+    try {
+      const parts = [];
+      if (missingCount > 0) parts.push(`${missingCount} inward items missing in Master`);
+      if (dueCats.length > 0) parts.push(`${dueCats.length} categories due for weekly audit`);
+      new Notification('SMD ISO 13485 Weekly Audit Alarm', {
+        body: parts.join(' · ') + '. Open ISO 13485 Alerts to review.',
+        icon: '/assets/pwa-192x192.png'
+      });
+      state.audit.notifiedDate = today;
+      saveWeeklyAuditState();
+    } catch {
+      // ignore notification errors on restricted environments
+    }
+  }
+
+  async function openInwardSyncModal() {
+    $('inwardSyncBackdrop').classList.remove('hidden');
+    $('inwardSyncErrorBox').classList.add('hidden');
+    $('inwardSyncProgress').classList.add('hidden');
+    state.audit.syncOpen = true;
+    $('inwardSyncTableWrap').innerHTML = '<div class="gp-empty">Loading live Inward Register &amp; Master Inventory…</div>';
+    await ensureSheetsLoaded(['Inward Register', 'Master Inventory']);
+    rebuildInwardSyncRows();
+    // Default selection: clearly missing items so user doesn't accidentally duplicate tubes/sheets
+    state.audit.syncSelected = new Set(
+      state.audit.syncRows.filter((r) => !r.possibleMatch).map((r) => r.inwardRow)
+    );
+    renderInwardSyncTable();
+  }
+
+  function closeInwardSyncModal() {
+    if (state.audit.syncRunning) return;
+    state.audit.syncOpen = false;
+    $('inwardSyncBackdrop').classList.add('hidden');
+  }
+
+  function rebuildInwardSyncRows() {
+    state.audit.syncRows = getMissingInwardForMaster({ includeMfg: state.audit.syncIncludeMfg });
+    const valid = new Set(state.audit.syncRows.map((r) => r.inwardRow));
+    for (const k of Array.from(state.audit.syncSelected)) {
+      if (!valid.has(k)) state.audit.syncSelected.delete(k);
+    }
+  }
+
+  function renderInwardSyncTable() {
+    const wrap = $('inwardSyncTableWrap');
+    const q = (state.audit.syncSearch || '').trim().toLowerCase();
+    const cats = getMasterCategoriesList();
+    const rows = state.audit.syncRows.filter((r) => {
+      if (!q) return true;
+      return [r.itemCode, r.desc, r.grn, r.vendor, r.purpose, r.possibleMatch, state.audit.syncCategoryOverrides[r.inwardRow] || r.suggestedCategory]
+        .some((v) => String(v || '').toLowerCase().includes(q));
+    });
+
+    const dupCount = state.audit.syncRows.filter((r) => r.possibleMatch).length;
+    $('inwardSyncSubtitle').textContent = `${state.audit.syncRows.length} unlinked Inward rows (${state.audit.syncRows.length - dupCount} clearly missing, ${dupCount} possible duplicate match). Each added item gets a 7-day Category Audit alarm.`;
+    $('inwardSyncSummary').textContent = `${state.audit.syncSelected.size} selected of ${state.audit.syncRows.length}`;
+    $('inwardSyncCommitBtn').disabled = state.audit.syncSelected.size === 0 || state.audit.syncRunning;
+    $('inwardSyncCommitBtn').textContent = state.audit.syncSelected.size > 0
+      ? `Add ${state.audit.syncSelected.size} Selected to Master Inventory`
+      : 'Add Selected to Master Inventory';
+
+    if (rows.length === 0) {
+      wrap.innerHTML = '<div class="gp-empty">No missing Inward rows match your filter.</div>';
+      return;
+    }
+
+    wrap.innerHTML = `
+      <table class="act-tbl">
+        <thead>
+          <tr>
+            <th style="width:34px;"></th>
+            <th>GRN / Date</th>
+            <th>Item Code &amp; Description</th>
+            <th>Qty</th>
+            <th>IQC / Type</th>
+            <th>Check</th>
+            <th>Master Category</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => {
+            const checked = state.audit.syncSelected.has(r.inwardRow);
+            const curCat = state.audit.syncCategoryOverrides[r.inwardRow] || r.suggestedCategory;
+            return `
+              <tr>
+                <td><input type="checkbox" data-sync-chk="${r.inwardRow}" ${checked ? 'checked' : ''} /></td>
+                <td class="mono" style="white-space:nowrap;">${escHtml(r.grn || r.invoiceNo || '-')}<div style="font-size:10.5px;color:var(--text-muted);">${escHtml(r.date || '')}</div></td>
+                <td>
+                  <span class="mono" style="font-weight:700;">${escHtml(r.itemCode)}</span> · ${escHtml(r.desc)}
+                  <div style="font-size:10.5px;color:var(--text-muted);">${escHtml(r.vendor || '')}</div>
+                  ${r.possibleMatch ? `<div class="inwsync-dup-note">⚠ Similar in Master: ${escHtml(r.possibleMatch)}</div>` : ''}
+                </td>
+                <td class="mono" style="white-space:nowrap;">${escHtml(formatStockNumber(r.qty))} ${escHtml(r.unit)}</td>
+                <td>
+                  <span class="act-badge ${/approved/i.test(r.iqc) ? 'act-badge-rgp-return' : 'act-badge-rgp-out'}">${escHtml(r.iqc || 'Pending IQC')}</span>
+                  <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${escHtml(r.purpose)}</div>
+                </td>
+                <td>
+                  <span class="act-badge ${r.possibleMatch ? 'act-badge-rgp-out' : 'act-badge-inward'}">${r.possibleMatch ? 'CHECK DUP' : 'MISSING'}</span>
+                </td>
+                <td>
+                  <select class="gp-input inwsync-cat-select" data-sync-cat="${r.inwardRow}">
+                    ${cats.map((c) => `<option value="${escHtml(c)}" ${c === curCat ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}
+                  </select>
+                </td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+
+    wrap.querySelectorAll('input[data-sync-chk]').forEach((el) => {
+      el.onchange = () => {
+        const key = Number(el.dataset.syncChk);
+        if (el.checked) state.audit.syncSelected.add(key);
+        else state.audit.syncSelected.delete(key);
+        $('inwardSyncSummary').textContent = `${state.audit.syncSelected.size} selected of ${state.audit.syncRows.length}`;
+        $('inwardSyncCommitBtn').disabled = state.audit.syncSelected.size === 0 || state.audit.syncRunning;
+        $('inwardSyncCommitBtn').textContent = state.audit.syncSelected.size > 0
+          ? `Add ${state.audit.syncSelected.size} Selected to Master Inventory`
+          : 'Add Selected to Master Inventory';
+      };
+    });
+
+    wrap.querySelectorAll('select[data-sync-cat]').forEach((el) => {
+      el.onchange = () => {
+        const key = Number(el.dataset.syncCat);
+        state.audit.syncCategoryOverrides[key] = el.value;
+      };
+    });
+  }
+
+  function commitInwardSyncToMaster() {
+    const chosen = state.audit.syncRows.filter((r) => state.audit.syncSelected.has(r.inwardRow));
+    if (chosen.length === 0) return;
+
+    const errBox = $('inwardSyncErrorBox');
+    errBox.classList.add('hidden');
+
+    const exec = async (codeToUse) => {
+      if (state.audit.syncRunning) return;
+      if (!state.online || codeToUse === '__OFFLINE__') {
+        errBox.textContent = 'Connect to the internet to add stock rows to Master Inventory.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      state.audit.syncRunning = true;
+      $('inwardSyncCommitBtn').disabled = true;
+      $('inwardSyncProgress').classList.remove('hidden');
+      const fill = $('inwardSyncProgressFill');
+      const txt = $('inwardSyncProgressText');
+      fill.style.width = '5%';
+      txt.textContent = `Preparing ${chosen.length} rows…`;
+
+      try {
+        const freshMst = await fetchFreshSheetTable('Master Inventory');
+        if (!freshMst) throw new Error('Master Inventory unavailable.');
+        const mCol = (n) => freshMst.headers.indexOf(n);
+
+        let maxSr = 0;
+        const usedBarcodes = new Set();
+        const mSr = mCol('Sr.No'), mBc = mCol('Bar Code');
+        freshMst.rows.forEach((r) => {
+          const sr = mSr >= 0 ? parseInt(String(r.cells[mSr] || '0').replace(/[^0-9]/g, ''), 10) || 0 : 0;
+          if (sr > maxSr) maxSr = sr;
+          const bc = mBc >= 0 ? String(r.cells[mBc] || '').trim().toUpperCase() : '';
+          if (bc && bc !== '-') usedBarcodes.add(bc);
+        });
+
+        const today = formatIsoDate(new Date());
+        const dueDate = addDaysIso(today, state.audit.intervalDays || 7);
+
+        const rowPayloads = chosen.map((it) => {
+          const sr = ++maxSr;
+          const srPad = String(sr).padStart(4, '0');
+          const icTok = cleanCodeToken(it.itemCode);
+          const stockCode = `SMD/${it.itemCode}/${srPad}`;
+          let barCode = `SMD-${icTok.slice(0, 12)}-${srPad}`;
+          let bump = 1;
+          while (usedBarcodes.has(barCode.toUpperCase())) {
+            barCode = `SMD-${icTok.slice(0, 10)}-${srPad}-${bump++}`;
+          }
+          usedBarcodes.add(barCode.toUpperCase());
+
+          const cat = state.audit.syncCategoryOverrides[it.inwardRow] || it.suggestedCategory;
+          const isApproved = /^approved$/i.test(it.iqc);
+          const arr = freshMst.headers.map(() => '');
+          const setM = (name, val) => { const idx = mCol(name); if (idx >= 0) arr[idx] = val; };
+          setM('Sr.No', String(sr));
+          setM('Item Code', it.itemCode);
+          setM('Item Name', it.desc);
+          setM('Category', cat);
+          setM('HSN / SAC Code', it.hsn || '-');
+          setM('UOM', it.unit || 'Nos');
+          setM('Primary Vendor', it.vendor || '-');
+          setM('Stock Code', stockCode);
+          setM('Bar Code', barCode);
+          setM('Stock Location', 'Inward / Audit Pending');
+          setM('Inward', formatStockNumber(it.qty));
+          setM('Outward', '0');
+          setM('Available Stock', formatStockNumber(it.qty));
+          setM('Stock Status', it.qty > 0 ? 'IN' : 'OUT');
+          setM('Working Condition', 'Working');
+          setM('Gate Pass Eligibility', /tool/i.test(it.purpose) ? 'Yes' : '');
+          setM('GRN Ref', it.grn || it.invoiceNo || '-');
+          setM('Supplier Batch / Serial No.', it.batch || '-');
+          setM('Drawing / FW Rev', it.rev || '-');
+          setM('QA Release Status', isApproved ? 'Released' : 'Quarantine');
+          setM('Expiry / Cal Due Date', it.exp || '');
+          setM('Remarks', `Added from Inward ${it.grn || it.invoiceNo || ('Row ' + it.inwardRow)} | Pending 7-day Category Audit (Due ${dueDate})`);
+          return arr;
+        });
+
+        // Try fast batchAppend first (chunks of 40); fall back cleanly to sequential append if vercel.gs isn't redeployed
+        let done = 0;
+        let useSequential = false;
+        const chunkSize = 40;
+        for (let i = 0; i < rowPayloads.length; i += chunkSize) {
+          const chunk = rowPayloads.slice(i, i + chunkSize);
+          if (!useSequential) {
+            try {
+              await postGas({ action: 'batchAppend', sheet: 'Master Inventory', rows: chunk, passcode: codeToUse });
+              done += chunk.length;
+              fill.style.width = `${Math.round((done / rowPayloads.length) * 100)}%`;
+              txt.textContent = `Added ${done} / ${rowPayloads.length}…`;
+              continue;
+            } catch (err) {
+              if (/unknown action/i.test(String(err.message || err))) {
+                useSequential = true;
+              } else {
+                throw err;
+              }
+            }
+          }
+          for (const values of chunk) {
+            await postGas({ action: 'append', sheet: 'Master Inventory', values, passcode: codeToUse });
+            done += 1;
+            fill.style.width = `${Math.round((done / rowPayloads.length) * 100)}%`;
+            txt.textContent = `Added ${done} / ${rowPayloads.length} (redeploy vercel.gs for instant batch)…`;
+          }
+        }
+
+        state.passcode = codeToUse;
+        try { sessionStorage.setItem('pc', codeToUse); } catch {}
+        updatePasscodeUi();
+
+        // Start 7-day audit cycle right away
+        state.audit.startDate = today;
+        saveWeeklyAuditState();
+
+        recordActivityLog({
+          eventType: 'INWARD_SYNC',
+          refNo: 'SYNC-' + today,
+          qty: '+' + done,
+          uom: 'Items',
+          fromLocation: 'Inward Register',
+          toLocation: 'Inward / Audit Pending',
+          source: 'Bulk Inward Sync',
+          remarks: `Added ${done} missing Stock/Tools items to Master Inventory. 7-day category audit due ${dueDate}.`
+        }, codeToUse);
+
+        state.audit.syncRunning = false;
+        closeInwardSyncModal();
+        await ensureSheetsLoaded(['Inward Register', 'Master Inventory', 'Stock Summary & ROP'], true);
+        state.alerts.cat = 'audit';
+        renderAll();
+        showToast(`Added ${done} items to Master Inventory! 7-day category audit alarm started (due ${dueDate}).`);
+      } catch (err) {
+        state.audit.syncRunning = false;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/passcode/i.test(msg)) {
+          state.passcode = '';
+          try { sessionStorage.removeItem('pc'); } catch {}
+          updatePasscodeUi();
+          state.pendingCallback = (c) => exec(c);
+          openPasscodeModal(msg);
+        } else {
+          errBox.textContent = msg;
+          errBox.classList.remove('hidden');
+        }
+        renderInwardSyncTable();
+      }
+    };
+
+    runWithPasscode(exec);
+  }
+
   async function init() {
     applyTheme(readTheme());
     state.passcode = readPasscode();
+    state.gp.localLog = readLocalActivityLog();
+    loadWeeklyAuditState();
     updatePasscodeUi();
     setupPwaInstallUi();
 
@@ -5433,6 +8129,8 @@
     const viewParam = params.get('view');
     if (viewParam === 'alerts') {
       await selectAlertsView();
+    } else if (viewParam === 'gatepass' || viewParam === 'rgp') {
+      await selectGatePassView(params.get('tab') || 'issue');
     } else if (viewParam === 'document') {
       selectDocumentView();
       await loadTab(0);
@@ -5443,14 +8141,18 @@
       await loadTab(0);
     }
 
-    // Warm secondary registers quietly for instant Alerts badge, Scanner & Presets
+    // Warm secondary registers quietly for instant Alerts badge, Gate Pass, Scanner & Presets
     ensureSheetsLoaded([
       'Master Inventory',
       'Approved Vendor List (AVL)',
       'Stock Summary & ROP',
       'Outward Issue Log',
-      'Document Log'
-    ]).then(() => renderNav());
+      'Document Log',
+      'Activity Log'
+    ]).then(() => {
+      renderNav();
+      maybeFireWeeklyAuditNotification(false);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);

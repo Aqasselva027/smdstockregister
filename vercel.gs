@@ -16,7 +16,8 @@ const SHEET_CONFIG = {
   'Document Log':               { headerKey: 'Doc No.',    readOnly: false },
   'Products Catalog':           { headerKey: 'Product ID', readOnly: false },
   'Product Groups':             { headerKey: 'Group ID',   readOnly: false },
-  'Service Log':                { headerKey: 'Report No.', readOnly: false }
+  'Service Log':                { headerKey: 'Report No.', readOnly: false },
+  'Activity Log':               { headerKey: 'Event ID',   readOnly: false }
 };
 
 const AUTO_CREATE_HEADERS = {
@@ -41,6 +42,12 @@ const AUTO_CREATE_HEADERS = {
     'Group ID', 'Group Name', 'Category', 'Base Product ID', 'HSN Code',
     'GST Rate', 'Unit Price', 'Description / Specs', 'Accessories JSON',
     'Status', 'Updated At'
+  ],
+  'Activity Log': [
+    'Event ID', 'Timestamp', 'Event Type', 'Ref / Doc No.', 'Item Code',
+    'Item Name', 'Stock Code / S/N', 'Qty', 'UOM', 'From Location',
+    'To Location / Site', 'Engineer / Party', 'Prev Stock', 'New Stock',
+    'Performed By', 'Source', 'Remarks'
   ]
 };
 
@@ -1133,6 +1140,32 @@ function doPost(e) {
       }
       sh.getRange(targetRow, c0, 1, v.length).setValues([v]);
       return out({ ok: true, row: targetRow });
+    }
+
+    if (q.action === 'batchAppend') {
+      const rows = Array.isArray(q.rows) ? q.rows : [];
+      const valid = rows.filter(function (r) { return Array.isArray(r) && r.length > 0; });
+      if (valid.length === 0) return out({ ok: true, appended: 0 });
+      const width = valid.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+      const norm = valid.map(function (r) {
+        const copy = r.slice();
+        while (copy.length < width) copy.push('');
+        return copy;
+      });
+      const lastR = sh.getLastRow();
+      let targetRow = lastR + 1;
+      if (lastR > h) {
+        const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
+        for (let i = 0; i < col.length; i++) {
+          if (/^total$/i.test(String(col[i][0]).trim())) {
+            targetRow = h + 1 + i;
+            sh.insertRowsBefore(targetRow, norm.length);
+            break;
+          }
+        }
+      }
+      sh.getRange(targetRow, c0, norm.length, width).setValues(norm);
+      return out({ ok: true, startRow: targetRow, appended: norm.length });
     }
 
     throw 'Unknown action: ' + q.action;

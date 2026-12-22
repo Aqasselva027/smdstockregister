@@ -216,6 +216,7 @@
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn" id="alertsReloadBtn">Reload All Registers</button>
+              <button type="button" class="btn" id="alertsSyncMissingBtn">Sync Missing Inward</button>
               <button type="button" class="btn btn-primary" id="alertsPromoteBtn">Promote Approved to Master Stock</button>
             </div>
           </div>
@@ -226,6 +227,7 @@
             <div class="filter-strip">
               <div class="segmented" id="alertsFilterTabs" role="tablist" aria-label="Alert categories">
                 <button type="button" class="seg-btn active" data-alert-cat="all">All Alerts</button>
+                <button type="button" class="seg-btn" data-alert-cat="audit">Weekly Audit &amp; Sync</button>
                 <button type="button" class="seg-btn" data-alert-cat="iqc">IQC &amp; Master Flow</button>
                 <button type="button" class="seg-btn" data-alert-cat="rop">Low / Out Stock</button>
                 <button type="button" class="seg-btn" data-alert-cat="cal">Calibration &amp; Expiry</button>
@@ -234,7 +236,160 @@
             </div>
           </section>
 
+          <section id="alertsAuditPanel" class="audit-panel hidden"></section>
+
           <section class="grid-card" id="alertsListContainer"></section>
+        </div>
+
+        <!-- Gate Pass, Internal Location Transfer & ISO Activity Log View -->
+        <div id="gatePassView" class="trace-shell hidden">
+          <div class="view-header">
+            <p class="view-desc">
+              Easy Returnable Gate Pass (RGP) for field/service engineers, internal office location transfers, 1-click check-in stock restore, and ISO 13485 stock activity audit log.
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="gpReloadBtn">Reload Live Stock</button>
+              <a href="/documents.html" class="btn" style="text-decoration:none;">Full Documents Studio</a>
+            </div>
+          </div>
+
+          <section class="kpi-strip" id="gpKpiStrip" aria-label="Gate pass and activity summary"></section>
+
+          <section class="toolbar-wrap">
+            <div class="filter-strip">
+              <div class="segmented" id="gpSubTabs" role="tablist" aria-label="Gate pass sections">
+                <button type="button" class="seg-btn active" data-gp-tab="issue">Quick RGP / Transfer</button>
+                <button type="button" class="seg-btn" data-gp-tab="active">Active RGPs (Check-In)</button>
+                <button type="button" class="seg-btn" data-gp-tab="log">ISO Activity Log</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Sub-Tab 1: Quick RGP / Internal Location Transfer -->
+          <section id="gpPanelIssue" class="gp-panel">
+            <div class="gp-mode-row" role="radiogroup" aria-label="Movement type">
+              <button type="button" class="gp-mode-btn active" data-gp-mode="rgp_service">
+                <strong>RGP · Service / Field Out</strong>
+                <span>Engineer takes tool/spare out for service. Deducts stock until returned.</span>
+              </button>
+              <button type="button" class="gp-mode-btn" data-gp-mode="transfer">
+                <strong>Internal Office Transfer</strong>
+                <span>Move item between office rooms / racks. Keeps total stock unchanged.</span>
+              </button>
+              <button type="button" class="gp-mode-btn" data-gp-mode="rgp_cal">
+                <strong>RGP · Calibration / Demo</strong>
+                <span>Send out for calibration, repair, or demo. Return restores stock automatically.</span>
+              </button>
+            </div>
+
+            <div class="gp-grid">
+              <div class="grid-card gp-card">
+                <div class="gp-card-head">
+                  <h3 class="gp-card-title">1. Pick Items from Master Inventory</h3>
+                  <span class="gp-card-hint" id="gpPickerHint">Search by name, code, serial, or location</span>
+                </div>
+                <div class="gp-search-row">
+                  <input type="search" id="gpItemSearch" class="gp-input" placeholder="Search item name, Item Code, Stock Code, Bar Code, or Room/Rack…" autocomplete="off" />
+                </div>
+                <div class="gp-picker-list" id="gpPickerResults"></div>
+              </div>
+
+              <form id="gpForm" class="grid-card gp-card">
+                <div class="gp-card-head">
+                  <h3 class="gp-card-title" id="gpFormTitle">2. Gate Pass Details</h3>
+                  <span class="gp-card-hint" id="gpNextDocHint">Auto RGP No.</span>
+                </div>
+
+                <div class="gp-cart-wrap">
+                  <div class="gp-cart-label">
+                    <span>Selected Items</span>
+                    <button type="button" class="gp-link-btn hidden" id="gpClearCartBtn">Clear all</button>
+                  </div>
+                  <div class="gp-cart-list" id="gpCartList"></div>
+                </div>
+
+                <div class="gp-form-grid">
+                  <label class="gp-field">
+                    <span id="gpEngineerLabel">Engineer / Taken By *</span>
+                    <input type="text" id="gpEngineer" class="gp-input" placeholder="e.g. Suresh / Field Service" required />
+                  </label>
+
+                  <label class="gp-field">
+                    <span id="gpDestinationLabel">Destination / Hospital / Site *</span>
+                    <input type="text" id="gpDestination" class="gp-input" list="gpLocationList" placeholder="Select or type location / site" required />
+                    <datalist id="gpLocationList"></datalist>
+                  </label>
+
+                  <label class="gp-field" id="gpReturnDateWrap">
+                    <span>Expected Return Date</span>
+                    <input type="date" id="gpReturnDate" class="gp-input" />
+                  </label>
+
+                  <label class="gp-field">
+                    <span id="gpRefNoLabel">Ref / Work Order / Ticket</span>
+                    <input type="text" id="gpRefNo" class="gp-input" placeholder="Optional WO / Call / SR No." />
+                  </label>
+
+                  <label class="gp-field">
+                    <span>Issued / Handed By</span>
+                    <input type="text" id="gpIssuedBy" class="gp-input" placeholder="e.g. Stores / QA" />
+                  </label>
+
+                  <label class="gp-field gp-field-full">
+                    <span>Remarks / Purpose</span>
+                    <input type="text" id="gpRemarks" class="gp-input" placeholder="Short note for ISO audit trail" />
+                  </label>
+                </div>
+
+                <div id="gpErrorBox" class="gp-error-box hidden" role="alert"></div>
+
+                <div class="gp-submit-bar">
+                  <span class="gp-submit-note" id="gpSubmitNote">Creates RGP entry, deducts Master Stock, and logs Outward + Activity.</span>
+                  <button type="submit" class="btn btn-primary" id="gpSubmitBtn">Issue Returnable Gate Pass</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- Sub-Tab 2: Active RGPs (1-Click Check-In & Print Slip) -->
+          <section id="gpPanelActive" class="gp-panel hidden">
+            <div class="grid-card gp-card">
+              <div class="gp-card-head">
+                <h3 class="gp-card-title">Pending Returns &amp; Check-In Queue</h3>
+                <span class="gp-card-hint" id="gpActiveSummary">Loading…</span>
+              </div>
+              <div id="gpActiveList" class="gp-active-list"></div>
+            </div>
+          </section>
+
+          <!-- Sub-Tab 3: ISO 13485 Unified Stock Activity Log -->
+          <section id="gpPanelLog" class="gp-panel hidden">
+            <div class="grid-card gp-card">
+              <div class="gp-log-toolbar">
+                <select id="gpLogType" class="gp-input gp-select" aria-label="Filter by event type">
+                  <option value="all">All Stock Events</option>
+                  <option value="RGP_OUT">RGP Out (Service / Cal)</option>
+                  <option value="RGP_RETURN">RGP Return (Check-In)</option>
+                  <option value="LOCATION_TRANSFER">Internal Location Transfer</option>
+                  <option value="STOCK_RESTORE">Stock Restored</option>
+                  <option value="INWARD">Inward / GRN Receipt</option>
+                  <option value="INWARD_SYNC">Inward → Master Sync</option>
+                  <option value="WEEKLY_AUDIT">Weekly Category Audit</option>
+                  <option value="OUTWARD_ISSUE">Outward Issue</option>
+                  <option value="IQC_UPDATE">IQC / QA Status</option>
+                  <option value="SERVICE">Service Visit Log</option>
+                  <option value="RECORD_EDIT">Register Add / Edit</option>
+                </select>
+                <input type="search" id="gpLogSearch" class="gp-input" placeholder="Search doc no., item, serial, engineer, location…" />
+                <input type="date" id="gpLogFrom" class="gp-input gp-date" title="From date" aria-label="From date" />
+                <input type="date" id="gpLogTo" class="gp-input gp-date" title="To date" aria-label="To date" />
+                <button type="button" class="btn" id="gpLogExportBtn">Export CSV</button>
+                <button type="button" class="btn btn-primary" id="gpLogPrintBtn">Print Audit Report</button>
+              </div>
+              <div id="gpLogSheetNote" class="gp-sheet-note hidden"></div>
+              <div id="gpLogTableWrap" class="act-tbl-wrap"></div>
+            </div>
+          </section>
         </div>
 
         <!-- Service & Installation Document View -->
@@ -932,6 +1087,46 @@
         </div>
       </div>
       <div class="panel-body" id="printPreviewBody" style="background:var(--surface-muted);"></div>
+    </div>
+  </div>
+
+  <!-- Bulk Sync Missing Inward -> Master Inventory Modal -->
+  <div class="backdrop hidden" id="inwardSyncBackdrop" role="dialog" aria-modal="true" aria-labelledby="inwardSyncTitle">
+    <div class="modal-panel" style="max-width:1040px;max-height:90vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="inwardSyncTitle">Sync Missing Inward Stock to Master Inventory</h2>
+          <p class="panel-subtitle" id="inwardSyncSubtitle">Review unlinked Stock &amp; Tools rows before adding them with a 7-day Category Audit alarm.</p>
+        </div>
+        <button type="button" class="btn-icon" id="inwardSyncCloseBtn" aria-label="Close sync modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body inwsync-body">
+        <div class="inwsync-toolbar">
+          <input type="search" id="inwardSyncSearch" class="gp-input" placeholder="Search item, code, GRN, vendor, or possible match…" />
+          <label class="inwsync-check-label">
+            <input type="checkbox" id="inwardSyncIncludeMfg" />
+            <span>Include Equipment Mfg</span>
+          </label>
+          <button type="button" class="btn" id="inwardSyncSelCleanBtn">Select Clearly Missing</button>
+          <button type="button" class="btn" id="inwardSyncSelAllBtn">Select All</button>
+          <button type="button" class="btn" id="inwardSyncClearBtn">Clear</button>
+        </div>
+        <div id="inwardSyncProgress" class="inwsync-progress hidden">
+          <div class="inwsync-progress-bar"><div id="inwardSyncProgressFill" class="inwsync-progress-fill"></div></div>
+          <span id="inwardSyncProgressText" class="mono">Preparing…</span>
+        </div>
+        <div id="inwardSyncErrorBox" class="gp-error-box hidden" role="alert"></div>
+        <div id="inwardSyncTableWrap" class="act-tbl-wrap inwsync-tbl-wrap"></div>
+      </div>
+      <div class="panel-footer inwsync-footer">
+        <div class="inwsync-footer-info" id="inwardSyncSummary">0 selected</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn" id="inwardSyncCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="inwardSyncCommitBtn">Add Selected to Master Inventory</button>
+        </div>
+      </div>
     </div>
   </div>
 
