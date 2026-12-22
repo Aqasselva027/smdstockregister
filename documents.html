@@ -10,7 +10,14 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/documents.css">
+<link rel="stylesheet" href="assets/css/documents.css?v=11">
+<style>
+  @media print{
+    html,body,.a4,.a4 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+    .doc-pill,table.doc-tbl th,.totals-tbl tr.grand td,.grand-bar{background-color:#0f4c5c!important;color:#fff!important;border-color:#0f4c5c!important}
+    .preview-wrap{border-radius:0!important;padding:0!important;background:#fff!important}
+  }
+</style>
 </head>
 <body>
 
@@ -1162,7 +1169,7 @@ function renderPreview(){
 
   $("a4").innerHTML=`
     <div>
-      <div class="a4-accent"></div>
+      <div class="a4-accent"><svg class="fill-bg" viewBox="0 0 100 5" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a4AccG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0f4c5c"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient></defs><rect width="100" height="5" fill="url(#a4AccG)"/></svg></div>
       <div class="a4-head">
         <div class="a4-brand">
           <img class="a4-co-logo" src="${esc(LG.companyLogo)}" alt="Company Logo" onerror="this.style.display='none'">
@@ -1178,7 +1185,7 @@ function renderPreview(){
         </div>
         <div class="doc-badge">
           <img class="a4-arramex-logo" src="${esc(LG.brandLogo)}" alt="ArrameX Logo" onerror="this.style.display='none'">
-          <div class="doc-pill">${esc(curDoc.label)}</div>
+          <div class="doc-pill"><svg class="fill-bg" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill="#0f4c5c"/></svg><span class="fill-fg">${esc(curDoc.label)}</span></div>
           <div class="doc-meta">
             <b>${curDoc.id} No:</b> ${esc($("fDocNo").value)}<br>
             <b>Date:</b> ${esc($("fDate").value)}
@@ -1217,7 +1224,7 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
         <tbody>${rowsHtml}</tbody>
       </table>
 
-      ${bonus?`<div style="margin:6px 0;padding:6px 10px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:6px;font-size:10.5px;color:#0f4c5c"><b>★ ${esc(bonus)}</b></div>`:""}
+      ${bonus?`<div class="a4-bonus"><svg class="fill-bg" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill="#f0fdfa"/></svg><span class="fill-fg"><b>★ ${esc(bonus)}</b></span></div>`:""}
 
       ${curDoc.showPrices?`
       <div class="a4-summary">
@@ -1225,15 +1232,21 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
           <b style="color:#0f4c5c">Amount Chargeable (in words):</b><br>
           <span style="font-weight:600">${numToWordsINR(grand)}</span>
         </div>
-        <table class="totals-tbl">
-          <tr><td>Sub Total</td><td class="num">${fmtMoney(subTotal)}</td></tr>
-          ${discount>0?`<tr><td style="color:#047857;font-weight:600">Special Discount</td><td class="num" style="color:#047857;font-weight:600">- ${fmtMoney(discount)}</td></tr>`:""}
-          ${useTax&&isIntra?`<tr><td>CGST</td><td class="num">${fmtMoney(cgstTot)}</td></tr><tr><td>SGST</td><td class="num">${fmtMoney(sgstTot)}</td></tr>`:""}
-          ${useTax&&!isIntra?`<tr><td>IGST</td><td class="num">${fmtMoney(igstTot)}</td></tr>`:""}
-          ${freight?`<tr><td>Freight / Packing</td><td class="num">${fmtMoney(freight)}</td></tr>`:""}
-          ${Math.abs(roundDiff)>=0.005?`<tr><td>Round Off</td><td class="num">${roundDiff>0?"+":""}${roundDiff.toFixed(2)}</td></tr>`:""}
-          <tr class="grand"><td>Grand Total</td><td class="num">${fmtMoney(grand)}</td></tr>
-        </table>
+        <div class="totals-wrap">
+          <table class="totals-tbl">
+            <tr><td>Sub Total</td><td class="num">${fmtMoney(subTotal)}</td></tr>
+            ${discount>0?`<tr><td style="color:#047857;font-weight:600">Special Discount</td><td class="num" style="color:#047857;font-weight:600">- ${fmtMoney(discount)}</td></tr>`:""}
+            ${useTax&&isIntra?`<tr><td>CGST</td><td class="num">${fmtMoney(cgstTot)}</td></tr><tr><td>SGST</td><td class="num">${fmtMoney(sgstTot)}</td></tr>`:""}
+            ${useTax&&!isIntra?`<tr><td>IGST</td><td class="num">${fmtMoney(igstTot)}</td></tr>`:""}
+            ${freight?`<tr><td>Freight / Packing</td><td class="num">${fmtMoney(freight)}</td></tr>`:""}
+            ${Math.abs(roundDiff)>=0.005?`<tr><td>Round Off</td><td class="num">${roundDiff>0?"+":""}${roundDiff.toFixed(2)}</td></tr>`:""}
+          </table>
+          <div class="grand-bar">
+            <svg class="fill-bg" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill="#0f4c5c"/></svg>
+            <span class="fill-fg">Grand Total</span>
+            <span class="fill-fg grand-val">${fmtMoney(grand)}</span>
+          </div>
+        </div>
       </div>`:""}
 
       <div class="${curDoc.showBank?"a4-bottom-grid":""}" style="${curDoc.showBank?"":"margin-top:10px"}">

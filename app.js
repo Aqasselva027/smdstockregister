@@ -56,7 +56,8 @@
     outboxCount: 0,
     alerts: {
       cat: 'all',
-      items: []
+      items: [],
+      rgpReturningRows: new Set()
     },
     billEntry: {
       fileName: '',
@@ -3638,30 +3639,53 @@
     // 4. Pending Returnable Gate Passes (Document Log)
     const dlog = state.cache['Document Log'];
     if (dlog) {
-      const hLow = dlog.headers.map((x) => x.toLowerCase());
-      const findIdx = (terms) => hLow.findIndex((x) => terms.some((t) => x.includes(t)));
-      const iDocNo = findIdx(['doc no', 'voucher', 'number', 'id']);
-      const iType = findIdx(['type', 'gate pass', 'category', 'nature']);
-      const iParty = findIdx(['party', 'vendor', 'customer', 'hospital', 'to']);
-      const iDue = findIdx(['return', 'due']);
-      const iStatus = findIdx(['status', 'state']);
+      const hLow = dlog.headers.map((x) => x.toLowerCase().trim());
+      const findColIdx = (exactTerms, includesTerms) => {
+        const exact = hLow.findIndex((x) => exactTerms.includes(x));
+        if (exact >= 0) return exact;
+        return hLow.findIndex((x) => includesTerms.some((t) => x.includes(t)));
+      };
+      const iDocNo = findColIdx(['doc no.', 'doc no', 'voucher no.', 'voucher'], ['doc no', 'voucher', 'number']);
+      const iType = findColIdx(['doc type', 'type'], ['doc type', 'gate pass', 'type', 'category', 'nature']);
+      const iParty = findColIdx(['party name', 'party / customer name', 'customer name', 'vendor name'], ['party', 'vendor', 'customer', 'hospital']);
+      const iItems = findColIdx(['items & serial / batch summary', 'items summary'], ['item', 'description', 'summary']);
+      const iDue = findColIdx(['expected return / valid date', 'due / return date'], ['expected return', 'valid date', 'due']);
+      const iStatus = findColIdx(['document status', 'status'], ['document status', 'status', 'state']);
+      const iActualRet = (() => {
+        const exact = hLow.findIndex((x) => x === 'actual return date' || x === 'return date');
+        if (exact >= 0) return exact;
+        return hLow.findIndex((x) => x.includes('actual') && x.includes('return'));
+      })();
 
       dlog.rows.forEach((r) => {
-        const typeStr = iType >= 0 ? (r.cells[iType] || '') : r.cells.join(' ');
+        const typeStr = iType >= 0 ? (r.cells[iType] || '').trim() : r.cells.join(' ');
         if (!/rgp|returnable/i.test(typeStr)) return;
-        const statusStr = iStatus >= 0 ? (r.cells[iStatus] || '') : '';
-        if (/returned|closed|completed|received back/i.test(statusStr)) return;
-        const docNo = iDocNo >= 0 ? r.cells[iDocNo] : 'Row ' + r.rowNumber;
-        const party = iParty >= 0 ? r.cells[iParty] : '';
-        const due = iDue >= 0 ? r.cells[iDue] : '';
+        const statusStr = iStatus >= 0 ? (r.cells[iStatus] || '').trim() : '';
+        const actualRetStr = iActualRet >= 0 ? (r.cells[iActualRet] || '').trim() : '';
+        if (/returned|closed|completed|received back/i.test(statusStr) || actualRetStr !== '') return;
+
+        const docNo = (iDocNo >= 0 ? (r.cells[iDocNo] || '').trim() : '') || ('Row ' + r.rowNumber);
+        const party = iParty >= 0 ? (r.cells[iParty] || '').trim() : '';
+        const itemSummary = iItems >= 0 ? (r.cells[iItems] || '').trim() : '';
+        const due = iDue >= 0 ? (r.cells[iDue] || '').trim() : '';
+        const isSaving = state.alerts.rgpReturningRows.has(r.rowNumber);
+        const isQueued = Boolean(r._queuedReturn);
+        const docLabel = docNo + (itemSummary ? ' · ' + itemSummary.slice(0, 48) : ' · Row ' + r.rowNumber);
+
         alerts.push({
           cat: 'rgp',
-          severity: 'warn',
-          tag: 'RGP PENDING RETURN',
+          severity: isQueued ? 'ok' : 'warn',
+          tag: isQueued ? 'RETURN QUEUED' : 'RGP PENDING RETURN',
           title: docNo + (party ? ' · ' + party : ''),
-          sub: [typeStr || 'Returnable Gate Pass', due ? 'Due/Ref: ' + due : '', statusStr ? 'Status: ' + statusStr : 'Open'].filter(Boolean).join(' · '),
-          actionLabel: 'Mark Returned',
-          onAction: () => markRgpReturned(r, iStatus)
+          sub: [
+            itemSummary ? 'Item: ' + itemSummary : '',
+            'Row ' + r.rowNumber,
+            due ? 'Due: ' + due : '',
+            statusStr ? 'Status: ' + statusStr : 'Open'
+          ].filter(Boolean).join(' · '),
+          actionLabel: isSaving ? 'Saving…' : (isQueued ? 'Queued (Offline)' : 'Mark Returned'),
+          actionDisabled: isSaving || isQueued,
+          onAction: () => markRgpReturned(r, { statusColIdx: iStatus, actualRetColIdx: iActualRet }, docLabel)
         });
       });
     }
@@ -3669,28 +3693,69 @@
     return alerts;
   }
 
-  function markRgpReturned(row, statusColIdx) {
+  function markRgpReturned(row, cols, docLabel) {
     const dlog = state.cache['Document Log'];
-    if (!dlog) return;
-    const nextCells = row.cells.slice();
-    const targetIdx = statusColIdx >= 0 ? statusColIdx : dlog.headers.length - 1;
-    nextCells[targetIdx] = 'Returned (' + formatIsoDate(new Date()) + ')';
+    if (!dlog || !row) return;
+    if (state.alerts.rgpReturningRows.has(row.rowNumber)) return;
+
+    const statusColIdx = typeof cols === 'number' ? cols : (cols && typeof cols.statusColIdx === 'number' ? cols.statusColIdx : -1);
+    const actualRetColIdx = cols && typeof cols === 'object' && typeof cols.actualRetColIdx === 'number' ? cols.actualRetColIdx : -1;
+    const targetStatusIdx = statusColIdx >= 0 ? statusColIdx : dlog.headers.length - 1;
+    const today = formatIsoDate(new Date());
+
+    const totalLen = Math.max(dlog.headers.length, targetStatusIdx + 1, actualRetColIdx >= 0 ? actualRetColIdx + 1 : 0);
+    const nextCells = Array.from({ length: totalLen }, (_, i) => (row.cells[i] == null ? '' : String(row.cells[i])));
+    nextCells[targetStatusIdx] = 'Returned (' + today + ')';
+    if (actualRetColIdx >= 0 && actualRetColIdx !== targetStatusIdx) {
+      nextCells[actualRetColIdx] = today;
+    }
+
+    const label = docLabel || ('Row ' + row.rowNumber);
+
     const exec = async (codeToUse) => {
-      const payload = { action: 'update', sheet: 'Document Log', row: row.rowNumber, values: nextCells, passcode: codeToUse };
+      if (state.alerts.rgpReturningRows.has(row.rowNumber)) return;
+      const payload = { action: 'update', sheet: 'Document Log', row: Number(row.rowNumber), values: nextCells, passcode: codeToUse };
+
       if (!state.online || codeToUse === '__OFFLINE__') {
-        await idbQueueOutbox({ type: 'gasPost', label: 'Mark RGP row ' + row.rowNumber + ' Returned', payload });
-        showToast('Queued RGP return status in offline outbox.');
+        await idbQueueOutbox({ type: 'gasPost', label: 'Mark RGP Returned · ' + label, payload });
+        row._queuedReturn = true;
+        await refreshOfflineStatusUi();
+        renderAll();
+        showToast('Queued RGP return for ' + label + ' in offline outbox.');
         return;
       }
+
+      state.alerts.rgpReturningRows.add(row.rowNumber);
+      if (state.activeView === 'alerts') renderAlertsView();
+
       try {
         await postGas(payload);
         state.passcode = codeToUse;
         try { sessionStorage.setItem('pc', codeToUse); } catch {}
         updatePasscodeUi();
-        await ensureSheetsLoaded(['Document Log'], true);
+
+        // Optimistically update local cache & IndexedDB so the UI responds immediately
+        const freshCache = state.cache['Document Log'];
+        if (freshCache && Array.isArray(freshCache.rows)) {
+          const cachedRow = freshCache.rows.find((x) => x.rowNumber === row.rowNumber);
+          if (cachedRow) {
+            cachedRow.cells = nextCells.slice(0, freshCache.headers.length);
+            delete cachedRow._queuedReturn;
+          }
+          await idbSaveSheet('Document Log', freshCache);
+        }
+
+        state.alerts.rgpReturningRows.delete(row.rowNumber);
         renderAll();
-        showToast('Marked RGP row ' + row.rowNumber + ' as Returned.');
+        showToast('Marked ' + label + ' as Returned (' + today + ').');
+
+        // Re-sync live sheet in background to confirm
+        ensureSheetsLoaded(['Document Log'], true).then(() => {
+          if (state.activeView === 'alerts') renderAlertsView();
+        }).catch(() => {});
       } catch (err) {
+        state.alerts.rgpReturningRows.delete(row.rowNumber);
+        if (state.activeView === 'alerts') renderAlertsView();
         const msg = err instanceof Error ? err.message : String(err);
         if (/passcode/i.test(msg)) {
           state.passcode = '';
@@ -3734,7 +3799,17 @@
       b.classList.toggle('active', b.dataset.alertCat === state.alerts.cat);
     });
 
-    const filtered = state.alerts.cat === 'all' ? all : all.filter((a) => a.cat === state.alerts.cat);
+    const filtered = state.alerts.cat === 'all' ? all.slice() : all.filter((a) => a.cat === state.alerts.cat);
+    if (state.alerts.cat === 'all') {
+      const rank = (a) => {
+        if (a.cat === 'rgp') return 0;
+        if (a.tag === 'READY FOR MASTER') return 1;
+        if (a.severity === 'danger') return 2;
+        if (a.cat === 'cal') return 3;
+        return 4;
+      };
+      filtered.sort((a, b) => rank(a) - rank(b));
+    }
     const listWrap = $('alertsListContainer');
     listWrap.textContent = '';
 
@@ -3743,9 +3818,10 @@
       return;
     }
 
+    const limit = 200;
     const ul = document.createElement('div');
     ul.className = 'alert-list';
-    filtered.slice(0, 200).forEach((al) => {
+    filtered.slice(0, limit).forEach((al) => {
       const card = document.createElement('div');
       card.className = 'alert-card';
 
@@ -3766,6 +3842,7 @@
         btn.type = 'button';
         btn.className = 'btn';
         btn.textContent = al.actionLabel || 'Open';
+        btn.disabled = Boolean(al.actionDisabled);
         btn.onclick = al.onAction;
         actWrap.appendChild(btn);
       }
@@ -3774,6 +3851,12 @@
       card.appendChild(actWrap);
       ul.appendChild(card);
     });
+    if (filtered.length > limit) {
+      const note = document.createElement('div');
+      note.className = 'alert-card';
+      note.innerHTML = `<div class="alert-card-sub">Showing first ${limit} of ${filtered.length} alerts. Use the category tabs above to view specific registers.</div>`;
+      ul.appendChild(note);
+    }
     listWrap.appendChild(ul);
   }
 

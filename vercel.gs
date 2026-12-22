@@ -1098,9 +1098,11 @@ function doPost(e) {
 
     if (q.action === 'update') {
       const v = q.values;
-      if (q.row <= h) throw 'Bad row';
-      sh.getRange(q.row, c0, 1, v.length).setValues([v]);
-      return out({ ok: true });
+      const rowNum = Number(q.row);
+      if (!rowNum || rowNum <= h) throw 'Bad row';
+      if (!Array.isArray(v) || v.length === 0) throw 'Invalid values';
+      sh.getRange(rowNum, c0, 1, v.length).setValues([v]);
+      return out({ ok: true, row: rowNum });
     }
 
     if (q.action === 'batchUpdate') {
