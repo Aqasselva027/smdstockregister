@@ -1,9 +1,9 @@
-const CACHE_VERSION = 'smd-iso-v21';
+const CACHE_VERSION = 'smd-iso-v22';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css?v=17',
-  '/app.js?v=18',
+  '/app.js?v=19',
   '/config.json',
   '/manifest.json',
   '/documents.html',

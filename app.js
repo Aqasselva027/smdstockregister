@@ -7370,6 +7370,9 @@
     $('scanPanelIqc').addEventListener('submit', submitQuickIqc);
 
     // Gate Pass, Internal Transfer & ISO Activity Log events
+    if ($('gatePassTopBtn')) {
+      $('gatePassTopBtn').onclick = () => selectGatePassView('issue');
+    }
     $('gpReloadBtn').onclick = async () => {
       await ensureSheetsLoaded(['Master Inventory', 'Document Log', 'Outward Issue Log', 'Inward Register', 'Service Log', 'Activity Log'], true);
       showToast('Reloaded live registers for Gate Pass & Activity Log.');
