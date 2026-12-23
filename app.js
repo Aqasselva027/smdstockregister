@@ -5723,8 +5723,9 @@
       rec.engineer, rec.prevStock, rec.newStock, rec.performedBy, rec.source, rec.remarks
     ];
 
-    postGas({ action: 'append', sheet: 'Activity Log', values: rowValues, passcode: code })
+    return postGas({ action: 'append', sheet: 'Activity Log', values: rowValues, passcode: code })
       .then(() => {
+        state.gp.activitySheetUnavailable = false;
         const cached = state.cache['Activity Log'];
         if (cached && Array.isArray(cached.rows)) {
           cached.rows.unshift({ rowNumber: cached.rows.length + 2, cells: rowValues });
@@ -5736,6 +5737,59 @@
           state.gp.activitySheetUnavailable = true;
         }
       });
+  }
+
+  async function appendActivityLogsBatch(entries, passcode) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
+    const now = new Date();
+    const isoTs = now.toISOString().replace('T', ' ').slice(0, 19);
+    const recs = entries.map((entry) => ({
+      eventId: entry.eventId || makeActivityEventId(),
+      timestamp: entry.timestamp || isoTs,
+      eventType: String(entry.eventType || 'RECORD_EDIT').trim(),
+      refNo: String(entry.refNo || '').trim(),
+      itemCode: String(entry.itemCode || '').trim(),
+      itemName: String(entry.itemName || '').trim(),
+      stockCode: String(entry.stockCode || '').trim(),
+      qty: String(entry.qty == null ? '' : entry.qty).trim(),
+      uom: String(entry.uom || '').trim(),
+      fromLocation: String(entry.fromLocation || '').trim(),
+      toLocation: String(entry.toLocation || '').trim(),
+      engineer: String(entry.engineer || '').trim(),
+      prevStock: String(entry.prevStock == null ? '' : entry.prevStock).trim(),
+      newStock: String(entry.newStock == null ? '' : entry.newStock).trim(),
+      performedBy: String(entry.performedBy || '').trim(),
+      source: String(entry.source || 'App').trim(),
+      remarks: String(entry.remarks || '').trim()
+    }));
+
+    const nextLocal = [...recs.slice().reverse(), ...state.gp.localLog].slice(0, 500);
+    state.gp.localLog = nextLocal;
+    saveLocalActivityLog(nextLocal);
+
+    const code = passcode || state.passcode;
+    if (!state.online || !code || code === '__OFFLINE__') return;
+
+    const rows = recs.map((rec) => [
+      rec.eventId, rec.timestamp, rec.eventType, rec.refNo, rec.itemCode, rec.itemName,
+      rec.stockCode, rec.qty, rec.uom, rec.fromLocation, rec.toLocation,
+      rec.engineer, rec.prevStock, rec.newStock, rec.performedBy, rec.source, rec.remarks
+    ]);
+
+    try {
+      await postGas({ action: 'batchAppend', sheet: 'Activity Log', rows, passcode: code });
+      state.gp.activitySheetUnavailable = false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/unknown action/i.test(msg)) {
+        for (const rowValues of rows) {
+          await postGas({ action: 'append', sheet: 'Activity Log', values: rowValues, passcode: code });
+        }
+        state.gp.activitySheetUnavailable = false;
+      } else if (/unknown sheet/i.test(msg)) {
+        state.gp.activitySheetUnavailable = true;
+      }
+    }
   }
 
   function getMasterLocations() {
@@ -6321,25 +6375,23 @@
           });
           await idbSaveSheet('Master Inventory', freshMst);
 
-          movedLogs.forEach(({ item, oldLoc }) => {
-            recordActivityLog({
-              eventType: 'LOCATION_TRANSFER',
-              refNo: refNo || ('TRF-' + today),
-              itemCode: item.itemCode,
-              itemName: item.itemName,
-              stockCode: item.stockCode || item.serial,
-              qty: formatStockNumber(item.avail),
-              uom: item.uom,
-              fromLocation: oldLoc,
-              toLocation: destination,
-              engineer,
-              prevStock: formatStockNumber(item.avail),
-              newStock: formatStockNumber(item.avail),
-              performedBy: issuedBy,
-              source: 'Internal Transfer',
-              remarks: remarks || `Relocated from ${oldLoc} to ${destination}`
-            }, codeToUse);
-          });
+          await appendActivityLogsBatch(movedLogs.map(({ item, oldLoc }) => ({
+            eventType: 'LOCATION_TRANSFER',
+            refNo: refNo || ('TRF-' + today),
+            itemCode: item.itemCode,
+            itemName: item.itemName,
+            stockCode: item.stockCode || item.serial,
+            qty: formatStockNumber(item.avail),
+            uom: item.uom,
+            fromLocation: oldLoc,
+            toLocation: destination,
+            engineer,
+            prevStock: formatStockNumber(item.avail),
+            newStock: formatStockNumber(item.avail),
+            performedBy: issuedBy,
+            source: 'Internal Transfer',
+            remarks: remarks || `Relocated from ${oldLoc} to ${destination}`
+          })), codeToUse);
 
           state.passcode = codeToUse;
           try { sessionStorage.setItem('pc', codeToUse); } catch {}
@@ -6459,24 +6511,24 @@
 
           for (const entry of outRows) {
             await postGas({ action: 'append', sheet: 'Outward Issue Log', values: entry.oArr, passcode: codeToUse });
-            recordActivityLog({
-              eventType: 'RGP_OUT',
-              refNo: docNo,
-              itemCode: entry.item.itemCode,
-              itemName: entry.item.itemName,
-              stockCode: entry.item.stockCode || entry.item.serial,
-              qty: '-' + formatStockNumber(entry.item.qty),
-              uom: entry.item.uom,
-              fromLocation: entry.fromLoc,
-              toLocation: destination,
-              engineer,
-              prevStock: formatStockNumber(entry.prevAvail),
-              newStock: formatStockNumber(entry.nextAvail),
-              performedBy: issuedBy,
-              source: isCal ? 'RGP Calibration / Demo' : 'RGP Service Out',
-              remarks: remarks || purposeText
-            }, codeToUse);
           }
+          await appendActivityLogsBatch(outRows.map((entry) => ({
+            eventType: 'RGP_OUT',
+            refNo: docNo,
+            itemCode: entry.item.itemCode,
+            itemName: entry.item.itemName,
+            stockCode: entry.item.stockCode || entry.item.serial,
+            qty: '-' + formatStockNumber(entry.item.qty),
+            uom: entry.item.uom,
+            fromLocation: entry.fromLoc,
+            toLocation: destination,
+            engineer,
+            prevStock: formatStockNumber(entry.prevAvail),
+            newStock: formatStockNumber(entry.nextAvail),
+            performedBy: issuedBy,
+            source: isCal ? 'RGP Calibration / Demo' : 'RGP Service Out',
+            remarks: remarks || purposeText
+          })), codeToUse);
 
           state.passcode = codeToUse;
           try { sessionStorage.setItem('pc', codeToUse); } catch {}
@@ -6502,7 +6554,7 @@
           showToast(`Issued ${docNo} (${cartSnapshot.length} item${cartSnapshot.length === 1 ? '' : 's'}) & deducted Master Stock.`);
         }
 
-        await ensureSheetsLoaded(['Document Log', 'Outward Issue Log', 'Master Inventory', 'Stock Summary & ROP'], true);
+        await ensureSheetsLoaded(['Document Log', 'Outward Issue Log', 'Master Inventory', 'Stock Summary & ROP', 'Activity Log'], true);
         state.gp.submitting = false;
         renderAll();
       } catch (err) {

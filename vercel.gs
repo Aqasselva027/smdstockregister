@@ -812,6 +812,9 @@ function syncDriveBillsToInwardMenu() {
 }
 
 function runFullTraceabilityAutomation() {
+  const ss = SpreadsheetApp.getActive();
+  try { ensureAutoSheet(ss, 'Activity Log'); } catch (e) {}
+  try { ensureAutoSheet(ss, 'Product Groups'); } catch (e) {}
   const grnRes = generateAllExistingGRNs();
   const promRes = promoteApprovedInwardToMaster();
   const barRes = syncBarcodesAndTabs();
@@ -1388,69 +1391,76 @@ function doPost(e) {
     if (cfg.readOnly) throw 'This tab is formula-driven (read-only).';
     if (q.passcode !== PASSCODE) throw 'Wrong passcode';
 
-    if (q.action === 'update') {
-      const v = q.values;
-      const rowNum = Number(q.row);
-      if (!rowNum || rowNum <= h) throw 'Bad row';
-      if (!Array.isArray(v) || v.length === 0) throw 'Invalid values';
-      sh.getRange(rowNum, c0, 1, v.length).setValues([v]);
-      return out({ ok: true, row: rowNum });
-    }
+    const lock = LockService.getScriptLock();
+    const gotLock = lock.tryLock(10000);
+    if (!gotLock) throw 'Sheet is busy with another update. Please retry.';
+    try {
+      if (q.action === 'update') {
+        const v = q.values;
+        const rowNum = Number(q.row);
+        if (!rowNum || rowNum <= h) throw 'Bad row';
+        if (!Array.isArray(v) || v.length === 0) throw 'Invalid values';
+        sh.getRange(rowNum, c0, 1, v.length).setValues([v]);
+        return out({ ok: true, row: rowNum });
+      }
 
-    if (q.action === 'batchUpdate') {
-      const updates = Array.isArray(q.updates) ? q.updates : [];
-      let applied = 0;
-      updates.forEach(function (u) {
-        if (u && u.row > h && Array.isArray(u.values) && u.values.length > 0) {
-          sh.getRange(u.row, c0, 1, u.values.length).setValues([u.values]);
-          applied++;
-        }
-      });
-      return out({ ok: true, applied: applied });
-    }
+      if (q.action === 'batchUpdate') {
+        const updates = Array.isArray(q.updates) ? q.updates : [];
+        let applied = 0;
+        updates.forEach(function (u) {
+          if (u && u.row > h && Array.isArray(u.values) && u.values.length > 0) {
+            sh.getRange(u.row, c0, 1, u.values.length).setValues([u.values]);
+            applied++;
+          }
+        });
+        return out({ ok: true, applied: applied });
+      }
 
-    if (q.action === 'append') {
-      const v = q.values;
-      const lastR = sh.getLastRow();
-      let targetRow = lastR + 1;
-      if (lastR > h) {
-        const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
-        for (let i = 0; i < col.length; i++) {
-          if (/^total$/i.test(String(col[i][0]).trim())) {
-            targetRow = h + 1 + i;
-            sh.insertRowBefore(targetRow);
-            break;
+      if (q.action === 'append') {
+        const v = q.values;
+        const lastR = sh.getLastRow();
+        let targetRow = lastR + 1;
+        if (lastR > h) {
+          const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
+          for (let i = 0; i < col.length; i++) {
+            if (/^total$/i.test(String(col[i][0]).trim())) {
+              targetRow = h + 1 + i;
+              sh.insertRowBefore(targetRow);
+              break;
+            }
           }
         }
+        sh.getRange(targetRow, c0, 1, v.length).setValues([v]);
+        return out({ ok: true, row: targetRow });
       }
-      sh.getRange(targetRow, c0, 1, v.length).setValues([v]);
-      return out({ ok: true, row: targetRow });
-    }
 
-    if (q.action === 'batchAppend') {
-      const rows = Array.isArray(q.rows) ? q.rows : [];
-      const valid = rows.filter(function (r) { return Array.isArray(r) && r.length > 0; });
-      if (valid.length === 0) return out({ ok: true, appended: 0 });
-      const width = valid.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
-      const norm = valid.map(function (r) {
-        const copy = r.slice();
-        while (copy.length < width) copy.push('');
-        return copy;
-      });
-      const lastR = sh.getLastRow();
-      let targetRow = lastR + 1;
-      if (lastR > h) {
-        const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
-        for (let i = 0; i < col.length; i++) {
-          if (/^total$/i.test(String(col[i][0]).trim())) {
-            targetRow = h + 1 + i;
-            sh.insertRowsBefore(targetRow, norm.length);
-            break;
+      if (q.action === 'batchAppend') {
+        const rows = Array.isArray(q.rows) ? q.rows : [];
+        const valid = rows.filter(function (r) { return Array.isArray(r) && r.length > 0; });
+        if (valid.length === 0) return out({ ok: true, appended: 0 });
+        const width = valid.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+        const norm = valid.map(function (r) {
+          const copy = r.slice();
+          while (copy.length < width) copy.push('');
+          return copy;
+        });
+        const lastR = sh.getLastRow();
+        let targetRow = lastR + 1;
+        if (lastR > h) {
+          const col = sh.getRange(h + 1, c0, lastR - h, 1).getValues();
+          for (let i = 0; i < col.length; i++) {
+            if (/^total$/i.test(String(col[i][0]).trim())) {
+              targetRow = h + 1 + i;
+              sh.insertRowsBefore(targetRow, norm.length);
+              break;
+            }
           }
         }
+        sh.getRange(targetRow, c0, norm.length, width).setValues(norm);
+        return out({ ok: true, startRow: targetRow, appended: norm.length });
       }
-      sh.getRange(targetRow, c0, norm.length, width).setValues(norm);
-      return out({ ok: true, startRow: targetRow, appended: norm.length });
+    } finally {
+      lock.releaseLock();
     }
 
     throw 'Unknown action: ' + q.action;
