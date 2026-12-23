@@ -20,6 +20,12 @@
       ]
     },
     {
+      "source": "/(index.html|app.js|styles.css|documents.html|service-register.html|vercel.gs)?",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+      ]
+    },
+    {
       "source": "/assets/data/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache" }

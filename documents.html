@@ -10,11 +10,13 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/documents.css?v=11">
+<link rel="stylesheet" href="assets/css/documents.css?v=12">
 <style>
   @media print{
     html,body,.a4,.a4 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
-    .doc-pill,table.doc-tbl th,.totals-tbl tr.grand td,.grand-bar{background-color:#0f4c5c!important;color:#fff!important;border-color:#0f4c5c!important}
+    .doc-pill,table.doc-tbl th,table.doc-tbl th .th-fill,.totals-tbl tr.grand td,.grand-bar{background-color:#0f4c5c!important;color:#fff!important;border-color:#0f4c5c!important}
+    .fill-bg{display:block!important;visibility:visible!important;opacity:1!important}
+    .doc-pill .fill-fg,table.doc-tbl th .fill-fg,.grand-bar .fill-fg{color:#fff!important}
     .preview-wrap{border-radius:0!important;padding:0!important;background:#fff!important}
   }
 </style>
@@ -1167,6 +1169,9 @@ function renderPreview(){
   const isGate=(curDoc.id==="RGP"||curDoc.id==="NRGP");
   const bonus=($("fBonus").value||"").trim();
 
+  const tealFillImg="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPg94kBAAElALjb7fUJAAAAAElFTkSuQmCC";
+  const thCell=(label,cls="",style="")=>`<th${cls?` class="${cls}"`:""}${style?` style="${style}"`:""}><div class="th-fill"><img class="fill-bg" src="${tealFillImg}" alt="" aria-hidden="true"><span class="fill-fg">${label}</span></div></th>`;
+
   $("a4").innerHTML=`
     <div>
       <div class="a4-accent"><svg class="fill-bg" viewBox="0 0 100 5" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a4AccG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0f4c5c"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient></defs><rect width="100" height="5" fill="url(#a4AccG)"/></svg></div>
@@ -1185,7 +1190,7 @@ function renderPreview(){
         </div>
         <div class="doc-badge">
           <img class="a4-arramex-logo" src="${esc(LG.brandLogo)}" alt="ArrameX Logo" onerror="this.style.display='none'">
-          <div class="doc-pill"><svg class="fill-bg" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill="#0f4c5c"/></svg><span class="fill-fg">${esc(curDoc.label)}</span></div>
+          <div class="doc-pill"><img class="fill-bg" src="${tealFillImg}" alt="" aria-hidden="true"><span class="fill-fg">${esc(curDoc.label)}</span></div>
           <div class="doc-meta">
             <b>${curDoc.id} No:</b> ${esc($("fDocNo").value)}<br>
             <b>Date:</b> ${esc($("fDate").value)}
@@ -1212,13 +1217,13 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
       <table class="doc-tbl">
         <thead>
           <tr>
-            <th style="width:32px;text-align:center">Sl</th>
-            <th>Product Description, Included Accessories &amp; Technical Specifications</th>
-            <th style="width:68px">HSN/SAC</th>
-            <th class="num" style="width:72px">Qty</th>
-            ${curDoc.showPrices?`<th class="num" style="width:86px">Unit Price</th>`:""}
-            ${useTax?`<th class="num" style="width:42px">GST</th>`:""}
-            ${curDoc.showPrices?`<th class="num" style="width:94px">Total</th>`:""}
+            ${thCell("Sl","th-center","width:32px;text-align:center")}
+            ${thCell("Product Description, Included Accessories &amp; Technical Specifications")}
+            ${thCell("HSN/SAC","","width:68px")}
+            ${thCell("Qty","num","width:72px")}
+            ${curDoc.showPrices?thCell("Unit Price","num","width:86px"):""}
+            ${useTax?thCell("GST","num","width:42px"):""}
+            ${curDoc.showPrices?thCell("Total","num","width:94px"):""}
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1242,7 +1247,7 @@ ${esc($("fAddr").value||"[Full Address]")}</p>
             ${Math.abs(roundDiff)>=0.005?`<tr><td>Round Off</td><td class="num">${roundDiff>0?"+":""}${roundDiff.toFixed(2)}</td></tr>`:""}
           </table>
           <div class="grand-bar">
-            <svg class="fill-bg" viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><rect width="10" height="10" fill="#0f4c5c"/></svg>
+            <img class="fill-bg" src="${tealFillImg}" alt="" aria-hidden="true">
             <span class="fill-fg">Grand Total</span>
             <span class="fill-fg grand-val">${fmtMoney(grand)}</span>
           </div>

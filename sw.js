@@ -1,15 +1,15 @@
-const CACHE_VERSION = 'smd-iso-v16';
+const CACHE_VERSION = 'smd-iso-v18';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/app.js',
+  '/styles.css?v=17',
+  '/app.js?v=17',
   '/config.json',
   '/manifest.json',
   '/documents.html',
   '/service-register.html',
   '/vercel.gs',
-  '/assets/css/documents.css',
+  '/assets/css/documents.css?v=12',
   '/assets/data/company.json',
   '/assets/data/products.json',
   '/assets/smd-logo.png',
@@ -22,7 +22,7 @@ const SHELL_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) => cache.addAll(SHELL_ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );
@@ -62,9 +62,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell HTML/CSS/JS/JSON: Network-first with offline cache fallback
+  // App shell HTML/CSS/JS/JSON: Network-first (bypass HTTP cache) with offline cache fallback
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-store' })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();

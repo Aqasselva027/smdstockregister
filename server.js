@@ -57,8 +57,8 @@ app.use((req, res, next) => {
   if (file) {
     if (file === 'sw.js') {
       res.setHeader('Service-Worker-Allowed', '/');
-      res.setHeader('Cache-Control', 'no-cache');
     }
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     return res.sendFile(path.join(__dirname, file));
   }
   return res.status(404).send('Not Found');
