@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f4c5c">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="/assets/smd-logo.png" type="image/png">
-<title>Sastha Medistek – ArrameX Documents &amp; Products Studio</title>
+<title>Sastha Medistek Devices – ArrameX Documents &amp; Products Catelogue</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -41,7 +41,8 @@
     <button class="btn" id="bLog" type="button">🔍 Saved &amp; Search <span id="savedCountChip" class="doc-count-chip hidden">0</span></button>
     <button class="btn" id="bSaveDraft" type="button">💾 Save Draft</button>
     <button class="btn ok" id="bSaveSheet" type="button">☁ Save to Sheet</button>
-    <button class="btn p" id="bPrint" type="button">🖨 Print / PDF</button>
+    <button class="btn p" id="bPrint" type="button" title="Download exact-color A4 PDF">⬇ Save PDF</button>
+    <button class="btn" id="bNativePrint" type="button" title="Open Browser Print Dialog">🖨 Print</button>
   </div>
 </header>
 
@@ -399,6 +400,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="/assets/js/pdf-export.js?v=1"></script>
 <script>
 const $=id=>document.getElementById(id);
 const GROUPS_STORAGE_KEY="smd_product_groups_v1";
@@ -683,6 +685,7 @@ function switchMode(mode){
   $("bSaveDraft").classList.toggle("hidden",!isDocs);
   $("bSaveSheet").classList.toggle("hidden",!isDocs);
   $("bPrint").classList.toggle("hidden",!isDocs);
+  $("bNativePrint").classList.toggle("hidden",!isDocs);
   if(!isDocs)renderProducts();
 }
 $("mDocs").onclick=()=>switchMode("docs");
@@ -2910,7 +2913,44 @@ $("logClear").onclick=()=>{
   $("logTo").value="";
   renderSavedLog();
 };
-$("bPrint").onclick=()=>window.print();
+async function downloadDocPdf(){
+  if(!curDoc)return;
+  renderPreview();
+  const btn=$("bPrint");
+  const prevText=btn.textContent;
+  btn.disabled=true;
+  btn.textContent="Generating PDF…";
+  try{
+    if(!window.SMDPdfExport||typeof window.SMDPdfExport.renderElementToPdf!=="function"){
+      throw new Error("PDF module did not load.");
+    }
+    const refNo=($("fDocNo").value||curDoc.id).trim();
+    const res=await window.SMDPdfExport.renderElementToPdf($("a4"),{
+      docType:curDoc.id,
+      refNo,
+      orientation:"portrait",
+      marginMm:0,
+      scale:2
+    });
+    window.SMDPdfExport.downloadBlob(res.blob,res.fileName);
+    toast(`PDF downloaded with exact colors: ${res.fileName}`);
+  }catch(e){
+    toast("Direct PDF failed ("+(e&&e.message?e.message:"error")+"). Opening print dialog instead…",true);
+    try{window.print()}catch(_){}
+  }finally{
+    btn.disabled=false;
+    btn.textContent=prevText;
+  }
+}
+$("bPrint").onclick=downloadDocPdf;
+$("bNativePrint").onclick=()=>{
+  try{
+    window.print();
+    toast("Tip: Enable 'Background graphics' in Print settings, or use 'Save PDF' for exact colors.");
+  }catch(e){
+    toast("Print dialog blocked in preview window. Use 'Save PDF' instead.",true);
+  }
+};
 $("bSync").onclick=syncSheets;
 document.addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){
@@ -2938,6 +2978,13 @@ $("gdAddAccBtn").onclick=()=>openMasterPicker("template_add",-1);
 $("gdSaveBtn").onclick=saveGroupTemplate;
 
 init();
+if(typeof navigator!=="undefined"&&"serviceWorker" in navigator&&/^https?:/.test(location.protocol)){
+  let swReloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!swReloaded){swReloaded=true;location.reload()}
+  });
+  navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(r=>r.update())).catch(()=>{});
+}
 </script>
 </body>
 </html>

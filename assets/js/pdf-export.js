@@ -120,6 +120,8 @@
           clonedEl.style.boxShadow = 'none';
           clonedEl.style.filter = 'none';
           clonedEl.style.backdropFilter = 'none';
+          clonedEl.style.margin = '0';
+          clonedEl.style.transform = 'none';
           clonedEl.style.backgroundColor = '#ffffff';
           clonedEl.style.printColorAdjust = 'exact';
           clonedEl.style.webkitPrintColorAdjust = 'exact';

@@ -65,9 +65,11 @@ function onOpen() {
     .addItem('3. Generate Traceability Barcodes & Sync Tabs', 'syncBarcodesAndTabs')
     .addItem('4. Sync Drive Folder Bills to Inward Register', 'syncDriveBillsToInwardMenu')
     .addItem('5. Run Full Automation (GRNs + Master + Barcodes + AVL + Drive)', 'runFullTraceabilityAutomation')
+    .addItem('6. Process Incoming Bills (Gemini OCR → Inward)', 'processIncomingBillsMenu')
     .addSeparator()
     .addItem('Ensure "Bill File (PDF / Image)" Column', 'ensureBillFileColumnAction')
     .addItem('Install / Verify Auto Trigger', 'installAutomationTrigger')
+    .addItem('Install Hourly Incoming Bill OCR Trigger', 'installBillIngestionTrigger')
     .addToUi();
 }
 
@@ -1013,6 +1015,285 @@ function exportSheetCsv_(ss, sheetName) {
   };
 }
 
+/**
+ * Automated Bill Ingestion for Sastha Medistek Devices – Inward Register (ISO 13485)
+ * Powered by Gemini Flash Vision OCR with Backoff & Fallback
+ */
+const SPREADSHEET_ID = '1WVATA7eO0AvvEqr5P_-SXI9NkQEGJ3jG-5OZ3W9AodY';
+const INCOMING_FOLDER_ID = '1ZUv0LkznSPu_M3HdgY5HUus__33ZeHbT';
+const PROCESSED_FOLDER_NAME = 'Processed Bills';
+
+// Set GEMINI_API_KEY in Apps Script: Project Settings > Script Properties
+function getGeminiApiKey() {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('Missing GEMINI_API_KEY in Script Properties.');
+  return key;
+}
+
+function processIncomingBills() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('Inward Register');
+  if (!sheet) throw new Error('Tab "Inward Register" not found.');
+
+  const incomingFolder = DriveApp.getFolderById(INCOMING_FOLDER_ID);
+  const subFolders = incomingFolder.getFoldersByName(PROCESSED_FOLDER_NAME);
+  const processedFolder = subFolders.hasNext()
+    ? subFolders.next()
+    : incomingFolder.createFolder(PROCESSED_FOLDER_NAME);
+
+  const summary = { ok: true, processedFiles: 0, appendedItems: 0, failedFiles: 0, errors: [] };
+  const files = incomingFolder.getFiles();
+  while (files.hasNext()) {
+    const file = files.next();
+    const mimeType = file.getMimeType();
+
+    if (mimeType === MimeType.PDF || mimeType.startsWith('image/')) {
+      Logger.log('Processing bill: ' + file.getName());
+      try {
+        const extractedData = parseInvoiceWithGeminiWithRetry(file);
+        const fileUrl = file.getUrl();
+        let itemCount = 0;
+        if (extractedData && extractedData.invoices) {
+          extractedData.invoices.forEach(function (inv) {
+            if (inv.items && inv.items.length > 0) {
+              inv.items.forEach(function (item) {
+                appendInvoiceItem(sheet, inv, item, fileUrl);
+                itemCount++;
+              });
+            }
+          });
+        }
+        file.moveTo(processedFolder);
+        summary.processedFiles++;
+        summary.appendedItems += itemCount;
+        Logger.log('Processed & moved: ' + file.getName() + ' (' + itemCount + ' items)');
+      } catch (err) {
+        summary.failedFiles++;
+        summary.errors.push(file.getName() + ': ' + err.message);
+        Logger.log('Error processing ' + file.getName() + ': ' + err.message);
+      }
+    }
+  }
+  return summary;
+}
+
+function processIncomingBillsMenu() {
+  const res = processIncomingBills();
+  const msg =
+    'Incoming Bill OCR Complete:\n' +
+    '• Processed files: ' + res.processedFiles + '\n' +
+    '• Inward line items added: ' + res.appendedItems + '\n' +
+    '• Failed files: ' + res.failedFiles +
+    (res.errors.length ? '\n\nErrors:\n' + res.errors.slice(0, 5).join('\n') : '');
+  SpreadsheetApp.getUi().alert(msg);
+}
+
+function installBillIngestionTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'processIncomingBills') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('processIncomingBills').timeBased().everyHours(1).create();
+  SpreadsheetApp.getUi().alert('Hourly automated bill ingestion trigger installed for processIncomingBills()!');
+}
+
+function parseInvoiceWithGeminiWithRetry(file) {
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const maxRetries = 3;
+  let lastError = null;
+
+  for (let m = 0; m < models.length; m++) {
+    const modelName = models[m];
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        Logger.log('Calling ' + modelName + ' (Attempt ' + attempt + '/' + maxRetries + ')...');
+        return callGeminiAPI(file, modelName);
+      } catch (err) {
+        lastError = err;
+        const errMsg = err.message || '';
+        if (errMsg.includes('503') || errMsg.includes('429')) {
+          Utilities.sleep(attempt * 8000);
+        } else {
+          break;
+        }
+      }
+    }
+  }
+  throw lastError || new Error('Failed to process bill after retries.');
+}
+
+function callGeminiAPI(file, modelName) {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+    modelName + ':generateContent?key=' + getGeminiApiKey();
+  const base64Data = Utilities.base64Encode(file.getBlob().getBytes());
+  const mimeType = file.getMimeType() || 'application/pdf';
+
+  const systemPrompt = `You are an invoice data extractor for an Indian medical devices manufacturer (Sastha Medistek Devices, GSTIN: 33ABMCS1572P1ZR).
+Analyze all pages of this document and extract all invoice details and item lines.
+For "billPurpose", choose ONLY ONE of:
+"Stock", "Tools", "Expense for Infrastructure", "Transport Charge for Accessories", "Expense for Office", "Expense for Equipment Mfg", "Transport Charges Sales".
+Return ONLY valid JSON matching this exact structure:
+{
+  "invoices": [
+    {
+      "invoiceNo": "Invoice or Bill Number",
+      "billPurpose": "Stock",
+      "invoiceDate": "YYYY-MM-DD",
+      "vendorName": "Full Vendor Name",
+      "vendorGstin": "15-character GSTIN or -",
+      "poNumber": "PO or Order reference, or -",
+      "vendorContact": "Phone/Mobile number, or -",
+      "vendorLocation": "City, State (State Code)",
+      "items": [
+        {
+          "description": "Item description with serial number / specs if present",
+          "hsn": "HSN or SAC code or -",
+          "quantity": 1,
+          "unit": "Nos / pcs / KGS / set / LS",
+          "rate": 100.00,
+          "taxableValue": 100.00,
+          "gstRate": "18%",
+          "transportCharges": 0.00
+        }
+      ]
+    }
+  ]
+}`;
+
+  const payload = {
+    contents: [{
+      parts: [
+        { text: systemPrompt },
+        { inline_data: { mime_type: mimeType, data: base64Data } }
+      ]
+    }],
+    generationConfig: {
+      temperature: 0.1,
+      response_mime_type: 'application/json'
+    }
+  };
+
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const parsedResponse = JSON.parse(response.getContentText());
+  if (parsedResponse.error) {
+    throw new Error('Gemini API Error (' + parsedResponse.error.code + '): ' + parsedResponse.error.message);
+  }
+
+  const parts = (parsedResponse.candidates && parsedResponse.candidates[0] &&
+    parsedResponse.candidates[0].content && parsedResponse.candidates[0].content.parts) || [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part.text) {
+      const cleanText = part.text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      return JSON.parse(cleanText);
+    }
+  }
+  throw new Error('Could not parse AI response.');
+}
+
+function appendInvoiceItem(sheet, invoice, item, fileUrl) {
+  const start = findTableStart(sheet, 'Invoice No');
+  const firstDataRow = start.row + 1;
+  const lastRow = sheet.getLastRow();
+  let row = lastRow + 1;
+
+  // Insert above TOTAL row if one exists
+  if (lastRow >= firstDataRow) {
+    const colA = sheet.getRange(firstDataRow, 1, lastRow - firstDataRow + 1, 1).getValues();
+    for (let i = 0; i < colA.length; i++) {
+      if (/^total$/i.test(String(colA[i][0]).trim())) {
+        row = firstDataRow + i;
+        sheet.insertRowBefore(row);
+        break;
+      }
+    }
+  }
+
+  const qty = Number(item.quantity) || 1;
+  const rate = Number(item.rate) || 0;
+  const taxableVal = Number(item.taxableValue) || (qty * rate);
+  const isTN = (invoice.vendorGstin || '').trim().startsWith('33');
+  const gstRateNum = (parseFloat(item.gstRate) || 0) / 100;
+
+  const cgst = isTN ? taxableVal * (gstRateNum / 2) : 0;
+  const sgst = isTN ? taxableVal * (gstRateNum / 2) : 0;
+  const igst = !isTN ? taxableVal * gstRateNum : 0;
+  const transport = Number(item.transportCharges) || 0;
+  const totalAmount = taxableVal + cgst + sgst + igst + transport;
+
+  // Columns A (1) to T (20): Commercial & Tax fields
+  const commercialData = [
+    invoice.invoiceNo || '-',
+    invoice.billPurpose || 'Stock',
+    invoice.invoiceDate || '-',
+    invoice.vendorName || '-',
+    invoice.vendorGstin || '-',
+    item.description || '-',
+    item.hsn || '-',
+    qty,
+    item.unit || 'Nos',
+    rate,
+    taxableVal,
+    gstRateNum,
+    cgst,
+    sgst,
+    igst,
+    totalAmount,
+    invoice.poNumber || '-',
+    invoice.vendorContact || '-',
+    invoice.vendorLocation || '-',
+    transport
+  ];
+  sheet.getRange(row, 1, 1, 20).setValues([commercialData]);
+
+  // Copy key & audit check formulas in Columns U (21) to Z (26) from row above
+  if (row > firstDataRow) {
+    sheet.getRange(row - 1, 21, 1, 6).copyTo(
+      sheet.getRange(row, 21, 1, 6),
+      SpreadsheetApp.CopyPasteType.PASTE_FORMULA,
+      false
+    );
+  }
+
+  // Columns AA (27) to AJ (36): ISO 13485 & IQC defaults
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const isoData = [
+    '',            // AA: GRN No. (assigned by storekeeper)
+    today,         // AB: Receipt Date
+    '',            // AC: Item Code
+    '',            // AD: Drawing / Spec Rev
+    '',            // AE: Supplier Batch / Serial No.
+    'No',          // AF: AVL Verified
+    'No',          // AG: COA / MTC Verified
+    'Pending IQC', // AH: IQC Status
+    '',            // AI: IQC Inspector & Date
+    ''             // AJ: Expiry / Cal Due Date
+  ];
+  sheet.getRange(row, 27, 1, 10).setValues([isoData]);
+
+  // Column AK (37): Link source Drive bill file URL when available
+  if (fileUrl && sheet.getLastColumn() >= 37) {
+    const billHeader = String(sheet.getRange(start.row, 37).getDisplayValue() || '').trim();
+    if (billHeader === BILL_COL_NAME) {
+      sheet.getRange(row, 37).setValue(fileUrl);
+    }
+  }
+
+  // Number & currency formatting
+  sheet.getRange(row, 10, 1, 2).setNumberFormat('₹#,##0.00'); // J:K Rate, Taxable
+  sheet.getRange(row, 12).setNumberFormat('0%');              // L: GST Rate
+  sheet.getRange(row, 13, 1, 4).setNumberFormat('₹#,##0.00'); // M:P CGST..Total
+  sheet.getRange(row, 20).setNumberFormat('₹#,##0.00');       // T: Transport
+}
+
 function doGet(e) {
   try {
     const p = (e && e.parameter) ? e.parameter : {};
@@ -1066,6 +1347,10 @@ function doPost(e) {
     if (q.action === 'syncDriveBills') {
       if (q.passcode !== PASSCODE) throw 'Wrong passcode';
       return out(syncDriveBillsToInward());
+    }
+    if (q.action === 'processIncomingBills') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      return out(processIncomingBills());
     }
     if (q.action === 'uploadBill') {
       if (q.passcode !== PASSCODE) throw 'Wrong passcode';
