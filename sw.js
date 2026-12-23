@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'smd-iso-v18';
+const CACHE_VERSION = 'smd-iso-v19';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -9,7 +9,7 @@ const SHELL_ASSETS = [
   '/documents.html',
   '/service-register.html',
   '/vercel.gs',
-  '/assets/css/documents.css?v=12',
+  '/assets/css/documents.css?v=13',
   '/assets/data/company.json',
   '/assets/data/products.json',
   '/assets/smd-logo.png',

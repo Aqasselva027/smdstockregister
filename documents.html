@@ -10,7 +10,7 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/documents.css?v=12">
+<link rel="stylesheet" href="assets/css/documents.css?v=13">
 <style>
   @media print{
     html,body,.a4,.a4 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
@@ -38,7 +38,8 @@
     <a class="btn" href="/">← Stock Dashboard</a>
     <a class="btn" href="/?view=alerts">⚠ ISO Alerts</a>
     <a class="btn" href="/?view=document">🛠 Service Report</a>
-    <button class="btn" id="bLog" type="button">📋 Saved Log</button>
+    <button class="btn" id="bLog" type="button">🔍 Saved &amp; Search <span id="savedCountChip" class="doc-count-chip hidden">0</span></button>
+    <button class="btn" id="bSaveDraft" type="button">💾 Save Draft</button>
     <button class="btn ok" id="bSaveSheet" type="button">☁ Save to Sheet</button>
     <button class="btn p" id="bPrint" type="button">🖨 Print / PDF</button>
   </div>
@@ -54,6 +55,7 @@
       <div class="sec-title">
         <span>Document Details</span>
         <div style="display:flex;gap:6px">
+          <button class="btn sm" id="bNewDoc" type="button">+ New</button>
           <button class="btn sm" id="bSync" type="button">↻ Sync</button>
           <button class="btn sm" id="bNextNo" type="button">Next #</button>
         </div>
@@ -233,13 +235,50 @@
   </div>
 </dialog>
 
-<!-- SAVED DOCUMENT LOG MODAL -->
-<dialog id="logDlg">
+<!-- SAVED DOCUMENTS SEARCH & LOG MODAL -->
+<dialog id="logDlg" class="dlg-wide">
   <div class="dlg-h">
-    <h3>Saved Document Log (Google Sheets)</h3>
-    <button class="btn sm" id="logClose" type="button">✕ Close</button>
+    <h3>Saved Documents &amp; Search (Drafts + Google Sheets)</h3>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="btn sm" id="logRefresh" type="button">↻ Refresh Sheet</button>
+      <button class="btn sm" id="logClose" type="button">✕ Close</button>
+    </div>
   </div>
-  <div class="dlg-b" id="logBody">Loading…</div>
+  <div class="dlg-b">
+    <div class="log-toolbar">
+      <input id="logSearch" type="search" placeholder="Search Doc No., Party, GSTIN, Contact, Ref / PO, Item, S/N, Vehicle, Remarks…">
+      <select id="logSource" title="Filter by source">
+        <option value="all">All Sources</option>
+        <option value="draft">Local Drafts</option>
+        <option value="sheet">Google Sheets</option>
+      </select>
+      <select id="logStatus" title="Filter by status">
+        <option value="">All Statuses</option>
+        <option value="Open / Active">Open / Active</option>
+        <option value="Pending Return (RGP)">Pending Return (RGP)</option>
+        <option value="Returned / Closed">Returned / Closed</option>
+        <option value="Converted to Invoice">Converted to Invoice</option>
+        <option value="Paid / Settled">Paid / Settled</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+      <input id="logFrom" type="date" title="From date">
+      <input id="logTo" type="date" title="To date">
+      <button class="btn sm" id="logClear" type="button">Clear</button>
+    </div>
+    <div class="picker-cats" id="logTypePills"></div>
+    <div id="logWarn" class="log-warn hidden"></div>
+    <div class="log-meta-bar">
+      <span id="logSummary">Loading saved documents…</span>
+      <button class="btn sm" id="logExportCsv" type="button">⬇ Export CSV</button>
+    </div>
+    <div class="log-list-wrap" id="logBody">
+      <div class="log-empty">Loading saved documents…</div>
+    </div>
+  </div>
+  <div class="dlg-f between">
+    <span style="font-size:11.5px;color:var(--mu)">Tip: Click <b>Open</b> to edit or reprint any saved document. <b>Duplicate</b> creates a fresh copy with the next document number.</span>
+    <button class="btn" id="logCloseFoot" type="button">Close</button>
+  </div>
 </dialog>
 
 <!-- PASSCODE MODAL -->
@@ -364,6 +403,7 @@
 const $=id=>document.getElementById(id);
 const GROUPS_STORAGE_KEY="smd_product_groups_v1";
 const DEDUCTED_STORAGE_KEY="smd_deducted_docs_v1";
+const SAVED_DOCS_STORAGE_KEY="smd_saved_documents_v1";
 const STOCK_DEDUCT_DEFAULTS=new Set(["INV","DC","RGP","NRGP"]);
 
 let CFG=null, DOC_TYPES=[], curDoc=null, pass="", curCat="All", toastT=null;
@@ -371,6 +411,13 @@ try{pass=sessionStorage.getItem("pc")||""}catch(e){}
 
 let products=[], masterItems=[], masterHeaders=[], masterCols={}, syncedVendors=[], productGroups=[], items=[];
 let deductedDocs={};
+let savedDocs=[];
+let sheetLogRows=[];
+let sheetLogHeaders=[];
+let sheetLogLoaded=false;
+let sheetLogError="";
+let logFilterState={type:"ALL",search:"",source:"all",status:"",from:"",to:""};
+let logFilteredRecords=[];
 let deductEnabled=false;
 let deductOverrideForDoc=null;
 let lastCalc={totalQty:0,subTotal:0,discount:0,taxable:0,totalGst:0,grand:0};
@@ -633,6 +680,7 @@ function switchMode(mode){
   $("viewProds").classList.toggle("hidden",isDocs);
   $("mDocs").classList.toggle("on",isDocs);
   $("mProds").classList.toggle("on",!isDocs);
+  $("bSaveDraft").classList.toggle("hidden",!isDocs);
   $("bSaveSheet").classList.toggle("hidden",!isDocs);
   $("bPrint").classList.toggle("hidden",!isDocs);
   if(!isDocs)renderProducts();
@@ -2046,6 +2094,518 @@ async function executeStockDeduction(docNo,party,docDate,plan){
   return {updatedMaster,loggedOutward};
 }
 
+function buildItemSummary(){
+  return items.filter(i=>i.desc.trim()).map(i=>{
+    const base=`${i.desc.trim()}${i.serial?" [S/N: "+i.serial.trim()+"]":""} (${fmtQty(i.qty)} ${i.unit})`;
+    if(i.isGroup&&i.accessories&&i.accessories.length){
+      const accTxt=i.accessories.map(a=>`${fmtQty((Number(a.qtyPerKit)||0)*(Number(i.qty)||0))}× ${a.itemName}${a.stockCode?" ["+a.stockCode+"]":""}`).join(", ");
+      return `${base} {Includes: ${accTxt}}`;
+    }
+    return base;
+  }).join(" | ");
+}
+
+function normalizeDateInput(raw){
+  const s=String(raw||"").trim();
+  if(!s)return "";
+  if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);
+  const d=new Date(s);
+  if(!isNaN(d.getTime())){
+    const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,"0"),day=String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+  return "";
+}
+
+function docNormKey(docNo){
+  return String(docNo||"").trim().toLowerCase();
+}
+
+function buildDocSnapshot(source="draft",syncedToSheet=false){
+  const docNo=$("fDocNo").value.trim();
+  const docDate=$("fDate").value||new Date().toISOString().slice(0,10);
+  const itemSummary=buildItemSummary();
+  const clonedItems=JSON.parse(JSON.stringify(items||[]));
+  return {
+    id:`doc_${docNormKey(docNo||("tmp_"+Date.now()))}`,
+    docNo,
+    docType:curDoc?curDoc.id:"QUO",
+    docLabel:curDoc?curDoc.label:"Quotation",
+    date:docDate,
+    ref1:$("fRef1").value.trim(),
+    ref2:$("fRef2").value.trim(),
+    custId:$("fCustId").value.trim(),
+    vehicle:$("fVehicle").value.trim(),
+    purpose:$("fPurpose").value||"",
+    party:$("fParty").value.trim(),
+    gstin:$("fGstin").value.trim().toUpperCase(),
+    contact:$("fContact").value.trim(),
+    addr:$("fAddr").value,
+    taxMode:$("fTaxMode").value,
+    discount:Number($("fDiscount").value)||0,
+    freight:Number($("fFreight").value)||0,
+    status:$("fStatus").value||(curDoc?curDoc.statusDefault:"Open / Active"),
+    showImg:$("fShowImg").value||"yes",
+    bonus:$("fBonus").value,
+    terms:$("fTerms").value,
+    items:clonedItems,
+    totals:{
+      totalQty:lastCalc.totalQty||0,
+      subTotal:Number((lastCalc.subTotal||0).toFixed(2)),
+      discount:Number((lastCalc.discount||0).toFixed(2)),
+      taxable:Number((lastCalc.taxable||0).toFixed(2)),
+      totalGst:Number((lastCalc.totalGst||0).toFixed(2)),
+      grand:Number((lastCalc.grand||0).toFixed(2))
+    },
+    itemSummary,
+    source,
+    syncedToSheet:Boolean(syncedToSheet),
+    updatedAt:new Date().toISOString()
+  };
+}
+
+function upsertLocalDoc(source="draft",syncedToSheet=false){
+  const snap=buildDocSnapshot(source,syncedToSheet);
+  if(!snap.docNo)return null;
+  const key=docNormKey(snap.docNo);
+  const idx=savedDocs.findIndex(d=>docNormKey(d.docNo)===key);
+  if(idx>=0){
+    const prev=savedDocs[idx];
+    snap.syncedToSheet=Boolean(syncedToSheet||prev.syncedToSheet);
+    if(prev.source==="sheet"&&source==="draft")snap.source="sheet";
+    savedDocs[idx]=snap;
+  }else{
+    savedDocs.unshift(snap);
+  }
+  if(savedDocs.length>250)savedDocs=savedDocs.slice(0,250);
+  saveLocalJson(SAVED_DOCS_STORAGE_KEY,savedDocs);
+  updateSavedCountChip();
+  return snap;
+}
+
+function updateSavedCountChip(){
+  const chip=$("savedCountChip");
+  if(!chip)return;
+  const count=getMergedSavedDocuments().length;
+  chip.textContent=String(count);
+  chip.classList.toggle("hidden",count===0);
+}
+
+function saveDraftLocal(){
+  if(!curDoc)return;
+  const docNo=$("fDocNo").value.trim();
+  if(!docNo){toast("Enter a Document No. before saving.",true);$("fDocNo").focus();return}
+  renderPreview();
+  const snap=upsertLocalDoc("draft",false);
+  if(!snap)return;
+  const label=snap.party?`${snap.docNo} (${snap.party})`:snap.docNo;
+  toast(`Saved draft ${label} on this device`);
+  if($("logDlg").open)renderSavedLog();
+}
+
+function resetNewDocument(){
+  if(!curDoc)return;
+  $("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,false);
+  $("fDate").value=new Date().toISOString().slice(0,10);
+  ["fRef1","fRef2","fCustId","fVehicle","fParty","fGstin","fContact","fAddr","fBonus"].forEach(id=>$(id).value="");
+  $("fDiscount").value="0";
+  $("fFreight").value="0";
+  $("fTaxMode").value=curDoc.taxDefault;
+  $("fStatus").value=curDoc.statusDefault;
+  $("fTerms").value=curDoc.terms;
+  items=[{desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5,isGroup:false,showAccessories:true,deduct:true,accessories:[]}];
+  deductOverrideForDoc=null;
+  deductEnabled=STOCK_DEDUCT_DEFAULTS.has(curDoc.id);
+  renderItemsEditor();
+  renderStockDeductionBox();
+  renderPreview();
+  toast(`Started new ${curDoc.label}: ${$("fDocNo").value}`);
+}
+
+function setPurposeValue(val){
+  const sel=$("fPurpose");
+  const clean=String(val||"").trim();
+  if(!clean)return;
+  let found=Array.from(sel.options).some(o=>o.value===clean);
+  if(!found){
+    const opt=document.createElement("option");
+    opt.value=clean;opt.textContent=clean;
+    sel.appendChild(opt);
+  }
+  sel.value=clean;
+}
+
+function parseSheetItemSummary(rawSummary){
+  const txt=String(rawSummary||"").trim();
+  if(!txt||txt==="-")return [{desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5,isGroup:false,showAccessories:true,deduct:true,accessories:[]}];
+  const parts=txt.split(/\s*\|\s*|\s*;\s*/).map(s=>s.trim()).filter(Boolean);
+  return parts.map(part=>{
+    let work=part;
+    // Strip optional inline kit summary text into specs for visibility
+    let specs="";
+    const inclMatch=work.match(/\{Includes:\s*([^}]+)\}/i);
+    if(inclMatch){
+      specs="Includes: "+inclMatch[1].trim();
+      work=work.replace(inclMatch[0],"").trim();
+    }
+    let serial="";
+    const snMatch=work.match(/\[S\/N:\s*([^\]]+)\]/i);
+    if(snMatch){
+      serial=snMatch[1].trim();
+      work=work.replace(snMatch[0],"").trim();
+    }
+    let qty=1, unit="Nos";
+    const qtyMatch=work.match(/\(([\d.]+)\s*([^)]+)\)\s*$/);
+    if(qtyMatch){
+      qty=parseFloat(qtyMatch[1])||1;
+      unit=qtyMatch[2].trim()||"Nos";
+      work=work.replace(qtyMatch[0],"").trim();
+    }
+    return {desc:work||part,specs,image:"",hsn:"90221410",serial,qty,unit,rate:0,gst:5,isGroup:false,showAccessories:true,deduct:true,accessories:[]};
+  });
+}
+
+function getMergedSavedDocuments(){
+  const map=new Map();
+  // Seed local snapshots first
+  savedDocs.forEach(doc=>{
+    const key=docNormKey(doc.docNo);
+    if(!key)return;
+    map.set(key,{
+      key,
+      docNo:doc.docNo,
+      docType:doc.docType||"",
+      date:normalizeDateInput(doc.date)||String(doc.date||""),
+      party:doc.party||"",
+      gstin:doc.gstin||"",
+      contact:doc.contact||"",
+      ref1:doc.ref1||"",
+      purpose:doc.purpose||"",
+      vehicle:doc.vehicle||"",
+      itemSummary:doc.itemSummary||"",
+      totalQty:doc.totals?doc.totals.totalQty:"",
+      taxable:doc.totals?doc.totals.taxable:"",
+      totalGst:doc.totals?doc.totals.totalGst:"",
+      grandDisplay:doc.totals&&doc.totals.grand?fmtMoney(doc.totals.grand):"",
+      ref2:doc.ref2||"",
+      status:doc.status||"",
+      remarks:((doc.bonus?(doc.bonus+" | "):"")+(doc.terms||"")).replace(/\n+/g," ; "),
+      hasLocal:true,
+      hasSheet:Boolean(doc.syncedToSheet),
+      snapshot:doc,
+      sheetRow:null,
+      updatedAt:doc.updatedAt||""
+    });
+  });
+
+  // Merge Google Sheet rows
+  sheetLogRows.forEach(r=>{
+    const docNo=String(r[0]||"").trim();
+    if(!docNo)return;
+    const key=docNormKey(docNo);
+    const existing=map.get(key);
+    if(existing){
+      existing.hasSheet=true;
+      existing.sheetRow=r;
+      if(!existing.status&&r[15])existing.status=String(r[15]);
+      if(!existing.grandDisplay&&r[13])existing.grandDisplay=String(r[13]);
+      if(!existing.date&&r[2])existing.date=normalizeDateInput(r[2])||String(r[2]);
+    }else{
+      map.set(key,{
+        key,
+        docNo,
+        docType:String(r[1]||"").trim().toUpperCase(),
+        date:normalizeDateInput(r[2])||String(r[2]||"").trim(),
+        party:String(r[3]||"").trim(),
+        gstin:String(r[4]||"").trim(),
+        contact:String(r[5]||"").trim(),
+        ref1:String(r[6]||"").trim(),
+        purpose:String(r[7]||"").trim(),
+        vehicle:String(r[8]||"").trim(),
+        itemSummary:String(r[9]||"").trim(),
+        totalQty:r[10]||"",
+        taxable:r[11]||"",
+        totalGst:r[12]||"",
+        grandDisplay:String(r[13]||"").trim(),
+        ref2:String(r[14]||"").trim(),
+        status:String(r[15]||"").trim(),
+        remarks:String(r[17]||"").trim(),
+        hasLocal:false,
+        hasSheet:true,
+        snapshot:null,
+        sheetRow:r,
+        updatedAt:""
+      });
+    }
+  });
+
+  return Array.from(map.values()).sort((a,b)=>{
+    const da=normalizeDateInput(a.date)||"0000-00-00";
+    const db=normalizeDateInput(b.date)||"0000-00-00";
+    if(db!==da)return db.localeCompare(da);
+    if(b.updatedAt&&a.updatedAt&&b.updatedAt!==a.updatedAt)return b.updatedAt.localeCompare(a.updatedAt);
+    return b.docNo.localeCompare(a.docNo);
+  });
+}
+
+function renderLogTypePills(allDocs){
+  const wrap=$("logTypePills");
+  if(!wrap)return;
+  const counts={ALL:allDocs.length};
+  allDocs.forEach(d=>{
+    const t=d.docType||"OTHER";
+    counts[t]=(counts[t]||0)+1;
+  });
+  const types=[{id:"ALL",label:`All (${counts.ALL})`}];
+  DOC_TYPES.forEach(dt=>{
+    types.push({id:dt.id,label:`${dt.id} (${counts[dt.id]||0})`});
+  });
+  wrap.innerHTML=types.map(t=>`<button type="button" data-type="${esc(t.id)}" class="${logFilterState.type===t.id?"on":""}">${esc(t.label)}</button>`).join("");
+  wrap.querySelectorAll("button").forEach(btn=>{
+    btn.onclick=()=>{
+      logFilterState.type=btn.dataset.type||"ALL";
+      renderSavedLog();
+    };
+  });
+}
+
+function statusPillClass(status){
+  const s=String(status||"").toLowerCase();
+  if(/pending/.test(s))return "log-status-pill is-pending";
+  if(/returned|closed|paid|settled|converted/.test(s))return "log-status-pill is-done";
+  if(/cancel/.test(s))return "log-status-pill is-cancel";
+  return "log-status-pill";
+}
+
+function renderSavedLog(){
+  const allDocs=getMergedSavedDocuments();
+  renderLogTypePills(allDocs);
+
+  const warn=$("logWarn");
+  if(sheetLogError){
+    warn.textContent="Could not sync Google Sheets log ("+sheetLogError+"). Showing local saved drafts.";
+    warn.classList.remove("hidden");
+  }else{
+    warn.classList.add("hidden");
+  }
+
+  const q=logFilterState.search.trim().toLowerCase();
+  const terms=q?q.split(/\s+/).filter(Boolean):[];
+  const filtered=allDocs.filter(rec=>{
+    if(logFilterState.type!=="ALL"&&rec.docType!==logFilterState.type)return false;
+    if(logFilterState.source==="draft"&&!rec.hasLocal)return false;
+    if(logFilterState.source==="sheet"&&!rec.hasSheet)return false;
+    if(logFilterState.status&&rec.status!==logFilterState.status)return false;
+    const dNorm=normalizeDateInput(rec.date);
+    if(logFilterState.from&&(!dNorm||dNorm<logFilterState.from))return false;
+    if(logFilterState.to&&(!dNorm||dNorm>logFilterState.to))return false;
+    if(terms.length){
+      const hay=[rec.docNo,rec.docType,rec.date,rec.party,rec.gstin,rec.contact,rec.ref1,rec.purpose,rec.vehicle,rec.itemSummary,rec.status,rec.remarks,rec.grandDisplay].join(" ").toLowerCase();
+      if(!terms.every(t=>hay.includes(t)))return false;
+    }
+    return true;
+  });
+
+  logFilteredRecords=filtered;
+  const draftCount=allDocs.filter(d=>d.hasLocal).length;
+  const sheetCount=allDocs.filter(d=>d.hasSheet).length;
+  $("logSummary").innerHTML=`Showing <b>${filtered.length}</b> of <b>${allDocs.length}</b> documents · ${draftCount} local · ${sheetCount} in Sheet`;
+
+  if(!filtered.length){
+    const msg=allDocs.length
+      ?"No documents match your search or filters. Try clearing filters."
+      :"No saved documents yet. Click <b>Save Draft</b> or <b>Save to Sheet</b> to build your searchable archive.";
+    $("logBody").innerHTML=`<div class="log-empty">${msg}</div>`;
+    return;
+  }
+
+  const rowsHtml=filtered.map((rec,idx)=>{
+    let srcBadge="";
+    if(rec.hasLocal&&rec.hasSheet)srcBadge='<span class="log-badge synced" title="Saved locally & synced to Google Sheets">Synced</span>';
+    else if(rec.hasLocal)srcBadge='<span class="log-badge draft" title="Saved locally on this device (full editable copy)">Draft</span>';
+    else srcBadge='<span class="log-badge sheet" title="Loaded from Google Sheets Document Log">Sheet</span>';
+
+    const canDelete=rec.hasLocal;
+    return `<tr>
+      <td><b>${esc(rec.docNo)}</b><div style="margin-top:2px;display:flex;gap:4px;flex-wrap:wrap"><span class="log-badge type">${esc(rec.docType||"-")}</span>${srcBadge}</div></td>
+      <td style="white-space:nowrap">${esc(rec.date||"-")}</td>
+      <td class="log-clip" title="${esc(rec.party)}"><b>${esc(rec.party||"-")}</b>${rec.contact&&rec.contact!=="-"?`<div style="font-size:10.5px;color:var(--mu)">${esc(rec.contact)}</div>`:""}</td>
+      <td class="log-clip" title="${esc(rec.ref1)}">${esc(rec.ref1&&rec.ref1!=="-"?rec.ref1:"-")}</td>
+      <td class="log-items-cell" title="${esc(rec.itemSummary)}">${esc(rec.itemSummary||"-")}</td>
+      <td style="text-align:right;white-space:nowrap"><b>${esc(rec.grandDisplay||"-")}</b></td>
+      <td><span class="${statusPillClass(rec.status)}">${esc(rec.status||"-")}</span></td>
+      <td>
+        <div class="log-acts">
+          <button class="btn sm p" type="button" data-act="open" data-idx="${idx}">Open</button>
+          <button class="btn sm" type="button" data-act="dup" data-idx="${idx}" title="Duplicate with next doc number">Copy</button>
+          ${canDelete?`<button class="btn sm d" type="button" data-act="del" data-idx="${idx}" title="Remove local saved copy">✕</button>`:""}
+        </div>
+      </td>
+    </tr>`;
+  }).join("");
+
+  $("logBody").innerHTML=`<table class="log-tbl">
+    <thead>
+      <tr>
+        <th>Doc No. / Type</th>
+        <th>Date</th>
+        <th>Party / Contact</th>
+        <th>Ref / PO</th>
+        <th>Items Summary</th>
+        <th style="text-align:right">Grand Total</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>`;
+
+  $("logBody").querySelectorAll("button[data-act]").forEach(btn=>{
+    btn.onclick=()=>{
+      const rec=logFilteredRecords[Number(btn.dataset.idx)];
+      if(!rec)return;
+      const act=btn.dataset.act;
+      if(act==="open")loadSavedDocIntoStudio(rec,false);
+      else if(act==="dup")loadSavedDocIntoStudio(rec,true);
+      else if(act==="del")deleteLocalSavedDoc(rec);
+    };
+  });
+}
+
+function loadSavedDocIntoStudio(rec,asDuplicate=false){
+  const targetTypeId=rec.docType||(rec.snapshot&&rec.snapshot.docType)||"QUO";
+  const dt=DOC_TYPES.find(d=>d.id===targetTypeId)||DOC_TYPES[0];
+  if(!dt)return;
+  curDoc=dt;
+  $("partySecTitle").textContent=dt.partyTitle;
+  $("lRef1").textContent=dt.ref1;
+  $("lRef2").textContent=dt.ref2;
+  $("transportRow").style.display=(dt.id==="RGP"||dt.id==="NRGP"||dt.id==="DC"||dt.id==="INV")?"grid":"none";
+  deductOverrideForDoc=null;
+
+  if(rec.snapshot){
+    const s=rec.snapshot;
+    $("fDocNo").value=asDuplicate?(dt.prefix+getSeq(dt.id,false)):(s.docNo||dt.prefix+getSeq(dt.id,false));
+    $("fDate").value=asDuplicate?new Date().toISOString().slice(0,10):(normalizeDateInput(s.date)||new Date().toISOString().slice(0,10));
+    $("fRef1").value=s.ref1||"";
+    $("fRef2").value=asDuplicate?"":(normalizeDateInput(s.ref2)||s.ref2||"");
+    $("fCustId").value=s.custId||"";
+    $("fVehicle").value=asDuplicate?"":(s.vehicle||"");
+    setPurposeValue(s.purpose||"Sales / Equipment Supply");
+    $("fParty").value=s.party||"";
+    $("fGstin").value=s.gstin||"";
+    $("fContact").value=s.contact||"";
+    $("fAddr").value=s.addr||"";
+    $("fTaxMode").value=s.taxMode||dt.taxDefault;
+    $("fDiscount").value=String(s.discount||0);
+    $("fFreight").value=String(s.freight||0);
+    $("fStatus").value=asDuplicate?dt.statusDefault:(s.status||dt.statusDefault);
+    $("fShowImg").value=s.showImg||"yes";
+    $("fBonus").value=s.bonus||"";
+    $("fTerms").value=s.terms!=null?s.terms:dt.terms;
+    items=Array.isArray(s.items)&&s.items.length?JSON.parse(JSON.stringify(s.items)):[{desc:"",specs:"",image:"",hsn:"90221410",serial:"",qty:1,unit:"Nos",rate:0,gst:5,isGroup:false,showAccessories:true,deduct:true,accessories:[]}];
+    deductEnabled=asDuplicate?STOCK_DEDUCT_DEFAULTS.has(dt.id):false;
+  }else if(rec.sheetRow){
+    const r=rec.sheetRow;
+    const cleanVal=v=>{const s=String(v||"").trim();return s==="-"?"":s;};
+    $("fDocNo").value=asDuplicate?(dt.prefix+getSeq(dt.id,false)):cleanVal(r[0]);
+    $("fDate").value=asDuplicate?new Date().toISOString().slice(0,10):(normalizeDateInput(r[2])||new Date().toISOString().slice(0,10));
+    $("fParty").value=cleanVal(r[3]);
+    $("fGstin").value=cleanVal(r[4]);
+    $("fContact").value=cleanVal(r[5]);
+    $("fRef1").value=cleanVal(r[6]);
+    setPurposeValue(cleanVal(r[7])||"Sales / Equipment Supply");
+    $("fVehicle").value=asDuplicate?"":cleanVal(r[8]);
+    $("fCustId").value="";
+    $("fAddr").value="";
+    $("fRef2").value=asDuplicate?"":normalizeDateInput(r[14]);
+    $("fTaxMode").value=dt.taxDefault;
+    $("fDiscount").value="0";
+    $("fFreight").value="0";
+    $("fStatus").value=asDuplicate?dt.statusDefault:(cleanVal(r[15])||dt.statusDefault);
+    $("fShowImg").value="yes";
+    const rem=cleanVal(r[17]);
+    if(rem.includes(" | ")){
+      const [b,...rest]=rem.split(" | ");
+      $("fBonus").value=b.trim();
+      $("fTerms").value=rest.join(" | ").replace(/\s*;\s*/g,"\n").trim()||dt.terms;
+    }else{
+      $("fBonus").value="";
+      $("fTerms").value=rem?rem.replace(/\s*;\s*/g,"\n").trim():dt.terms;
+    }
+    items=parseSheetItemSummary(r[9]);
+    deductEnabled=false;
+  }
+
+  switchMode("docs");
+  renderTabs();
+  renderItemsEditor();
+  renderStockDeductionBox();
+  renderPreview();
+  $("logDlg").close();
+
+  if(asDuplicate){
+    toast(`Duplicated into new ${dt.id}: ${$("fDocNo").value}. Click Save Draft or Save to Sheet when ready.`);
+  }else if(rec.snapshot){
+    toast(`Opened ${rec.docNo} with full items & details.`);
+  }else{
+    toast(`Opened ${rec.docNo} from Google Sheets summary. Review unit prices & address before reprinting.`);
+  }
+}
+
+function deleteLocalSavedDoc(rec){
+  if(!rec||!rec.hasLocal)return;
+  const note=rec.hasSheet
+    ?`Remove local editable copy of ${rec.docNo}? (The Google Sheet record stays intact.)`
+    :`Delete saved draft ${rec.docNo} from this device?`;
+  if(!window.confirm(note))return;
+  savedDocs=savedDocs.filter(d=>docNormKey(d.docNo)!==rec.key);
+  saveLocalJson(SAVED_DOCS_STORAGE_KEY,savedDocs);
+  updateSavedCountChip();
+  renderSavedLog();
+  toast(`Removed local copy of ${rec.docNo}`);
+}
+
+function exportSavedLogCsv(){
+  if(!logFilteredRecords.length){toast("No matching documents to export.",true);return}
+  const csvEsc=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
+  const headers=["Doc No.","Doc Type","Date","Party Name","GSTIN","Contact","Ref / PO","Purpose","Vehicle / LR","Items Summary","Total Qty","Grand Total","Expected Return / Valid Date","Status","Source","Remarks"];
+  const lines=[headers.map(csvEsc).join(",")];
+  logFilteredRecords.forEach(r=>{
+    const src=r.hasLocal&&r.hasSheet?"Synced":(r.hasLocal?"Draft":"Sheet");
+    lines.push([r.docNo,r.docType,r.date,r.party,r.gstin,r.contact,r.ref1,r.purpose,r.vehicle,r.itemSummary,r.totalQty,r.grandDisplay,r.ref2,r.status,src,r.remarks].map(csvEsc).join(","));
+  });
+  const blob=new Blob([lines.join("\r\n")],{type:"text/csv;charset=utf-8;"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=`SMD-Saved-Documents-${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},300);
+  toast(`Exported ${logFilteredRecords.length} document${logFilteredRecords.length===1?"":"s"} to CSV`);
+}
+
+async function refreshSheetLog(showToast=false){
+  const btn=$("logRefresh");
+  if(btn){btn.disabled=true;btn.textContent="Syncing…"}
+  try{
+    const res=await api({action:"list",sheet:"Document Log"});
+    const v=res.values||[];
+    sheetLogHeaders=v[0]||[];
+    sheetLogRows=v.length>1?v.slice(1).filter(r=>r.some(x=>String(x).trim())):[];
+    sheetLogLoaded=true;
+    sheetLogError="";
+    updateSavedCountChip();
+    if($("logDlg").open)renderSavedLog();
+    if(showToast)toast(`Synced ${sheetLogRows.length} document${sheetLogRows.length===1?"":"s"} from Google Sheets`);
+  }catch(e){
+    sheetLogError=e.message||"Connection error";
+    if($("logDlg").open)renderSavedLog();
+    if(showToast)toast("Could not refresh Document Log: "+sheetLogError,true);
+  }
+  if(btn){btn.disabled=false;btn.textContent="↻ Refresh Sheet"}
+}
+
 async function saveToSheet(){
   const docNo=$("fDocNo").value.trim(), party=$("fParty").value.trim();
   const docDate=$("fDate").value||new Date().toISOString().slice(0,10);
@@ -2054,14 +2614,8 @@ async function saveToSheet(){
   if(!pass)await ensurePasscode();
   if(!pass)return;
 
-  const itemSummary=items.filter(i=>i.desc.trim()).map(i=>{
-    const base=`${i.desc.trim()}${i.serial?" [S/N: "+i.serial.trim()+"]":""} (${fmtQty(i.qty)} ${i.unit})`;
-    if(i.isGroup&&i.accessories&&i.accessories.length){
-      const accTxt=i.accessories.map(a=>`${fmtQty((Number(a.qtyPerKit)||0)*(Number(i.qty)||0))}× ${a.itemName}${a.stockCode?" ["+a.stockCode+"]":""}`).join(", ");
-      return `${base} {Includes: ${accTxt}}`;
-    }
-    return base;
-  }).join(" | ");
+  renderPreview();
+  const itemSummary=buildItemSummary();
 
   const rowValues=[
     docNo, curDoc.id, docDate, party,
@@ -2091,6 +2645,10 @@ async function saveToSheet(){
     await api({action:"append",sheet:"Document Log",values:rowValues,passcode:pass});
     docSaved=true;
     try{sessionStorage.setItem("pc",pass)}catch(e){}
+    // Save full editable snapshot locally so reopening restores prices, kits & addresses losslessly
+    upsertLocalDoc("sheet",true);
+    sheetLogRows.push(rowValues);
+    updateSavedCountChip();
 
     let msg=`Saved ${docNo} to Document Log`;
     if(shouldDeduct){
@@ -2114,22 +2672,10 @@ async function saveToSheet(){
 }
 
 async function openSavedLog(){
-  $("logBody").textContent="Loading saved documents from Google Sheets…";
   $("logDlg").showModal();
-  try{
-    const res=await api({action:"list",sheet:"Document Log"});
-    const v=res.values||[];
-    if(v.length<=1){$("logBody").innerHTML="<p style='color:var(--mu)'>No documents saved yet.</p>";return}
-    const head=v[0], rows=v.slice(1).filter(r=>r.some(x=>String(x).trim())).reverse();
-    let html='<table class="log-tbl"><thead><tr>'+head.slice(0,10).map(h=>`<th>${esc(h)}</th>`).join("")+`<th>${esc(head[13]||"Grand Total")}</th><th>${esc(head[15]||"Status")}</th></tr></thead><tbody>`;
-    rows.slice(0,100).forEach(r=>{
-      html+="<tr>"+r.slice(0,10).map(c=>`<td title="${esc(c)}">${esc(c)}</td>`).join("")+`<td><b>${esc(r[13]||"")}</b></td><td>${esc(r[15]||"")}</td></tr>`;
-    });
-    html+="</tbody></table>";
-    $("logBody").innerHTML=html;
-  }catch(e){
-    $("logBody").innerHTML=`<p style="color:var(--er)">Could not load Document Log: ${esc(e.message)}</p>`;
-  }
+  renderSavedLog();
+  setTimeout(()=>{if($("logSearch"))$("logSearch").focus()},40);
+  await refreshSheetLog(false);
 }
 
 /* ================= LIVE SYNC & BOOTSTRAP ================= */
@@ -2276,7 +2822,10 @@ async function init(){
   try{
     productGroups=loadLocalJson(GROUPS_STORAGE_KEY,[]);
     deductedDocs=loadLocalJson(DEDUCTED_STORAGE_KEY,{});
+    savedDocs=loadLocalJson(SAVED_DOCS_STORAGE_KEY,[]);
     if(!Array.isArray(productGroups))productGroups=[];
+    if(!Array.isArray(savedDocs))savedDocs=[];
+    updateSavedCountChip();
 
     const [cRes,pRes]=await Promise.all([
       fetch("assets/data/company.json").then(r=>r.json()),
@@ -2299,6 +2848,7 @@ async function init(){
     renderItemsEditor();
     selectDoc(DOC_TYPES[0]);
     syncSheets();
+    refreshSheetLog(false);
   }catch(e){
     toast("Serve via Vercel / local server so assets/data/*.json loads properly.",true);
   }
@@ -2338,11 +2888,40 @@ $("bNextNo").onclick=()=>{
   deductOverrideForDoc=null;
   renderStockDeductionBox();renderPreview();toast("Incremented document number");
 };
+$("bNewDoc").onclick=resetNewDocument;
+$("bSaveDraft").onclick=saveDraftLocal;
 $("bSaveSheet").onclick=saveToSheet;
 $("bLog").onclick=openSavedLog;
 $("logClose").onclick=()=>$("logDlg").close();
+$("logCloseFoot").onclick=()=>$("logDlg").close();
+$("logRefresh").onclick=()=>refreshSheetLog(true);
+$("logExportCsv").onclick=exportSavedLogCsv;
+$("logSearch").oninput=()=>{logFilterState.search=$("logSearch").value;renderSavedLog()};
+$("logSource").onchange=()=>{logFilterState.source=$("logSource").value;renderSavedLog()};
+$("logStatus").onchange=()=>{logFilterState.status=$("logStatus").value;renderSavedLog()};
+$("logFrom").onchange=()=>{logFilterState.from=$("logFrom").value;renderSavedLog()};
+$("logTo").onchange=()=>{logFilterState.to=$("logTo").value;renderSavedLog()};
+$("logClear").onclick=()=>{
+  logFilterState={type:"ALL",search:"",source:"all",status:"",from:"",to:""};
+  $("logSearch").value="";
+  $("logSource").value="all";
+  $("logStatus").value="";
+  $("logFrom").value="";
+  $("logTo").value="";
+  renderSavedLog();
+};
 $("bPrint").onclick=()=>window.print();
 $("bSync").onclick=syncSheets;
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){
+    const anyModalOpen=document.querySelector("dialog[open]");
+    const inDocs=!$("viewDocs").classList.contains("hidden");
+    if(inDocs&&!anyModalOpen){
+      e.preventDefault();
+      saveDraftLocal();
+    }
+  }
+});
 
 // Master picker modal wiring
 $("mpClose").onclick=()=>$("masterPickerDlg").close();
