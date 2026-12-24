@@ -10,7 +10,8 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/documents.css?v=13">
+<link rel="stylesheet" href="assets/css/documents.css?v=14">
+<script type="module" src="/assets/js/auth-rbac.js?v=1"></script>
 <style>
   @media print{
     html,body,.a4,.a4 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
@@ -44,6 +45,9 @@
     <button class="btn ok" id="bSaveSheet" type="button">☁ Save to Sheet</button>
     <button class="btn p" id="bPrint" type="button" title="Download exact-color A4 PDF">⬇ Save PDF</button>
     <button class="btn" id="bNativePrint" type="button" title="Open Browser Print Dialog">🖨 Print</button>
+    <span class="doc-viewonly-pill hidden" id="docViewOnlyPill">View Only</span>
+    <span class="doc-user-chip hidden" id="docUserChip"></span>
+    <button class="btn hidden" id="bSignOut" type="button" title="Sign out of Google account">Sign Out</button>
   </div>
 </header>
 
@@ -619,9 +623,16 @@ async function api(body){
   let lastErr=null;
   // Primary: same-origin /api/gas proxy (eliminates browser CORS & script.googleusercontent.com redirect failures)
   try{
+    const headers={"Content-Type":"application/json"};
+    if(window.SMDAuth){
+      try{
+        const tok=await window.SMDAuth.getIdToken(false);
+        if(tok)headers.Authorization="Bearer "+tok;
+      }catch(_){}
+    }
     const proxyRes=await fetch("/api/gas",{
       method:"POST",
-      headers:{"Content-Type":"application/json"},
+      headers,
       body:JSON.stringify(body)
     });
     if(proxyRes.status!==404&&proxyRes.status!==405){
@@ -683,8 +694,9 @@ function switchMode(mode){
   $("viewProds").classList.toggle("hidden",isDocs);
   $("mDocs").classList.toggle("on",isDocs);
   $("mProds").classList.toggle("on",!isDocs);
-  $("bSaveDraft").classList.toggle("hidden",!isDocs);
-  $("bSaveSheet").classList.toggle("hidden",!isDocs);
+  const canEditDocs=!window.SMDAuth||window.SMDAuth.canEdit("Documents Studio");
+  $("bSaveDraft").classList.toggle("hidden",!isDocs||!canEditDocs);
+  $("bSaveSheet").classList.toggle("hidden",!isDocs||!canEditDocs);
   $("bPrint").classList.toggle("hidden",!isDocs);
   $("bNativePrint").classList.toggle("hidden",!isDocs);
   if(!isDocs)renderProducts();
@@ -2196,6 +2208,7 @@ function updateSavedCountChip(){
 }
 
 function saveDraftLocal(){
+  if(window.SMDAuth&&!window.SMDAuth.canEdit("Documents Studio")){toast("View-only access for Documents Studio.",true);return}
   if(!curDoc)return;
   const docNo=$("fDocNo").value.trim();
   if(!docNo){toast("Enter a Document No. before saving.",true);$("fDocNo").focus();return}
@@ -2208,6 +2221,7 @@ function saveDraftLocal(){
 }
 
 function resetNewDocument(){
+  if(window.SMDAuth&&!window.SMDAuth.canEdit("Documents Studio")){toast("View-only access for Documents Studio.",true);return}
   if(!curDoc)return;
   $("fDocNo").value=curDoc.prefix+getSeq(curDoc.id,false);
   $("fDate").value=new Date().toISOString().slice(0,10);
@@ -2611,6 +2625,7 @@ async function refreshSheetLog(showToast=false){
 }
 
 async function saveToSheet(){
+  if(window.SMDAuth&&!window.SMDAuth.canEdit("Documents Studio")){toast("View-only access for Documents Studio.",true);return}
   const docNo=$("fDocNo").value.trim(), party=$("fParty").value.trim();
   const docDate=$("fDate").value||new Date().toISOString().slice(0,10);
   if(!docNo){toast("Enter a Document No.",true);return}
@@ -2822,8 +2837,53 @@ async function syncSheets(){
   toast(`Synced ${products.length} products, ${productGroups.length} groups, ${masterItems.length} stock items & ${syncedVendors.length} vendors`);
 }
 
+function applyDocsRbacUi(){
+  if(!window.SMDAuth)return true;
+  const u=window.SMDAuth.getUser();
+  if(u){
+    const chip=$("docUserChip");
+    if(chip){chip.textContent=(u.role?u.role+" · ":"")+(u.displayName||u.email);chip.classList.remove("hidden")}
+    const so=$("bSignOut");
+    if(so){so.classList.remove("hidden");so.onclick=()=>window.SMDAuth.signOut()}
+  }
+  const canView=window.SMDAuth.canView("Documents Studio");
+  const canEdit=window.SMDAuth.canEdit("Documents Studio");
+  if(!canView){
+    const docsSec=$("viewDocs");
+    const prodSec=document.getElementById("viewProds");
+    if(docsSec)docsSec.classList.add("hidden");
+    if(prodSec)prodSec.classList.add("hidden");
+    ["bLog","bSaveDraft","bSaveSheet","bPrint","bNativePrint","mDocs","mProds"].forEach(id=>{
+      const el=$(id);if(el)el.classList.add("hidden");
+    });
+    if(!document.getElementById("docDeniedCard")){
+      const card=document.createElement("div");
+      card.id="docDeniedCard";
+      card.className="doc-denied-card";
+      card.innerHTML=`<h2>Access Restricted</h2><p>Your Google account does not have View or Edit permission for <strong>Documents Studio</strong>. Ask the administrator to enable it in the <strong>Users &amp; Access</strong> sheet.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn p" href="/">← Back to Dashboard</a><button class="btn" type="button" id="deniedSignOutBtn">Sign Out</button></div>`;
+      document.body.appendChild(card);
+      const db=document.getElementById("deniedSignOutBtn");
+      if(db)db.onclick=()=>window.SMDAuth.signOut();
+    }
+    return false;
+  }
+  if(!canEdit){
+    const pill=$("docViewOnlyPill");
+    if(pill)pill.classList.remove("hidden");
+    ["bSaveDraft","bSaveSheet","bNewDoc","bAddItem","bAddGroup","bNewGroup"].forEach(id=>{
+      const el=$(id);if(el)el.classList.add("hidden");
+    });
+  }
+  return true;
+}
+
 async function init(){
   try{
+    if(window.SMDAuthReady){
+      await window.SMDAuthReady;
+    }
+    if(!applyDocsRbacUi())return;
+
     productGroups=loadLocalJson(GROUPS_STORAGE_KEY,[]);
     deductedDocs=loadLocalJson(DEDUCTED_STORAGE_KEY,{});
     savedDocs=loadLocalJson(SAVED_DOCS_STORAGE_KEY,[]);
@@ -2851,6 +2911,7 @@ async function init(){
     refreshDatalist();
     renderItemsEditor();
     selectDoc(DOC_TYPES[0]);
+    applyDocsRbacUi();
     syncSheets();
     refreshSheetLog(false);
   }catch(e){

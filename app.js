@@ -19,7 +19,8 @@
     chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>',
     barcode: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>',
     alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-    gatepass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>'
+    gatepass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
   };
 
   const state = {
@@ -115,8 +116,128 @@
       submitting: false,
       activitySheetUnavailable: false,
       localLog: []
+    },
+    users: {
+      loading: false,
+      error: null,
+      sheetMissing: false,
+      headers: [],
+      rows: [],
+      search: '',
+      statusFilter: 'all',
+      roleFilter: 'all',
+      editingRow: null,
+      saving: false
     }
   };
+
+  function tabIdToArea(tabId) {
+    if (tabId === 'Approved Vendor List (AVL)') return 'AVL';
+    return tabId;
+  }
+
+  function hasAuthModule() {
+    return Boolean(window.SMDAuth);
+  }
+
+  function canViewArea(area) {
+    if (!hasAuthModule()) return true;
+    return window.SMDAuth.canView(area);
+  }
+
+  function canEditArea(area) {
+    if (!hasAuthModule()) return true;
+    return window.SMDAuth.canEdit(area);
+  }
+
+  function isTabReadOnly(tab) {
+    if (!tab) return true;
+    if (tab.readOnly) return true;
+    return !canEditArea(tabIdToArea(tab.id));
+  }
+
+  function renderUserProfileCard() {
+    const card = $('sidebarUserCard');
+    const mobileSignOut = $('signOutMobileBtn');
+    if (!card || !hasAuthModule()) return;
+    const u = window.SMDAuth.getUser();
+    if (!u) {
+      card.classList.add('hidden');
+      if (mobileSignOut) mobileSignOut.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    if (mobileSignOut) mobileSignOut.classList.remove('hidden');
+    const nameEl = $('sidebarUserName');
+    const emailEl = $('sidebarUserEmail');
+    const avEl = $('sidebarUserAvatar');
+    const displayName = u.displayName || u.email.split('@')[0];
+    if (nameEl) nameEl.textContent = displayName;
+    if (emailEl) emailEl.textContent = (u.role ? u.role + ' · ' : '') + u.email;
+    if (avEl) {
+      avEl.textContent = '';
+      if (u.photoURL && /^https:\/\//i.test(u.photoURL)) {
+        const img = document.createElement('img');
+        img.src = u.photoURL;
+        img.alt = displayName;
+        img.referrerPolicy = 'no-referrer';
+        avEl.appendChild(img);
+      } else {
+        const parts = displayName.trim().split(/\s+/).filter(Boolean);
+        avEl.textContent = parts.length >= 2
+          ? (parts[0][0] + parts[1][0]).toUpperCase()
+          : displayName.slice(0, 2).toUpperCase();
+      }
+    }
+  }
+
+  function findFirstAllowedRoute() {
+    if (!state.config) return null;
+    for (let i = 0; i < state.config.tabs.length; i++) {
+      if (canViewArea(tabIdToArea(state.config.tabs[i].id))) {
+        return { view: 'register', tabIdx: i };
+      }
+    }
+    if (canViewArea('GRN & Barcode')) return { view: 'grn' };
+    if (canViewArea('ISO Alerts')) return { view: 'alerts' };
+    if (canViewArea('Gate Pass & Activity')) return { view: 'gatepass' };
+    if (canViewArea('Service Report')) return { view: 'document' };
+    if (canViewArea('Users & Access')) return { view: 'users' };
+    return { view: 'noaccess' };
+  }
+
+  function ensureCurrentViewAllowed() {
+    if (state.activeView === 'register') {
+      const tab = state.config && state.config.tabs[state.activeTabIndex];
+      if (!tab || !canViewArea(tabIdToArea(tab.id))) {
+        return findFirstAllowedRoute();
+      }
+    } else if (state.activeView === 'grn' && !canViewArea('GRN & Barcode')) {
+      return findFirstAllowedRoute();
+    } else if (state.activeView === 'alerts' && !canViewArea('ISO Alerts')) {
+      return findFirstAllowedRoute();
+    } else if (state.activeView === 'gatepass' && !canViewArea('Gate Pass & Activity')) {
+      return findFirstAllowedRoute();
+    } else if (state.activeView === 'document' && !canViewArea('Service Report')) {
+      return findFirstAllowedRoute();
+    } else if (state.activeView === 'users' && !canViewArea('Users & Access')) {
+      return findFirstAllowedRoute();
+    }
+    return null;
+  }
+
+  async function getAuthHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (hasAuthModule()) {
+      try {
+        const token = await window.SMDAuth.getIdToken(false);
+        if (token) headers.Authorization = 'Bearer ' + token;
+      } catch {
+        // let server respond 401 if token unavailable
+      }
+    }
+    return headers;
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -593,12 +714,27 @@
   async function postGas(body) {
     // Primary: same-origin /api/gas proxy (prevents browser CORS / redirect Failed to fetch errors)
     try {
+      const headers = await getAuthHeaders();
       const proxyRes = await fetch('/api/gas', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(body)
       });
       if (proxyRes.status !== 404 && proxyRes.status !== 405) {
+        if (proxyRes.status === 401 && hasAuthModule()) {
+          // Try refreshing Firebase ID token once before surfacing error
+          try {
+            const fresh = await window.SMDAuth.getIdToken(true);
+            if (fresh) {
+              const retryRes = await fetch('/api/gas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + fresh },
+                body: JSON.stringify(body)
+              });
+              return await parseGasHttpResponse(retryRes);
+            }
+          } catch {}
+        }
         return await parseGasHttpResponse(proxyRes);
       }
     } catch (err) {
@@ -894,7 +1030,12 @@
     regLabel.textContent = 'ISO 13485 Registers';
     sidebar.appendChild(regLabel);
 
+    let shownRegLabel = false;
     state.config.tabs.forEach((tab, idx) => {
+      if (!canViewArea(tabIdToArea(tab.id))) return;
+      if (!shownRegLabel) {
+        shownRegLabel = true;
+      }
       const isActive = state.activeView === 'register' && state.activeTabIndex === idx;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -931,157 +1072,209 @@
       mBtn.onclick = () => selectTab(idx);
       mobile.appendChild(mBtn);
     });
-
-    // Traceability & Automation section in sidebar
-    const traceWrap = document.createElement('div');
-    traceWrap.className = 'nav-divider';
-    const traceLabel = document.createElement('p');
-    traceLabel.className = 'nav-section-label';
-    traceLabel.textContent = 'GRN, Alerts & Traceability';
-    traceWrap.appendChild(traceLabel);
-
-    const grnBtn = document.createElement('button');
-    grnBtn.type = 'button';
-    grnBtn.className = 'nav-btn' + (state.activeView === 'grn' ? ' active' : '');
-    grnBtn.onclick = () => selectGrnView('batch');
-    const grnLeft = document.createElement('span');
-    grnLeft.className = 'nav-btn-left';
-    grnLeft.innerHTML = ICONS.barcode;
-    const grnText = document.createElement('span');
-    grnText.className = 'nav-btn-text';
-    grnText.textContent = 'GRN & Barcode Studio';
-    grnLeft.appendChild(grnText);
-    grnBtn.appendChild(grnLeft);
-    traceWrap.appendChild(grnBtn);
+    if (!shownRegLabel) {
+      regLabel.remove();
+    }
 
     const alertList = computeIsoAlerts();
-    const alertsBtn = document.createElement('button');
-    alertsBtn.type = 'button';
-    alertsBtn.className = 'nav-btn' + (state.activeView === 'alerts' ? ' active' : '');
-    alertsBtn.onclick = () => selectAlertsView();
-    const alertsLeft = document.createElement('span');
-    alertsLeft.className = 'nav-btn-left';
-    alertsLeft.innerHTML = ICONS.alerts;
-    const alertsText = document.createElement('span');
-    alertsText.className = 'nav-btn-text';
-    alertsText.textContent = 'ISO 13485 Alerts';
-    alertsLeft.appendChild(alertsText);
-    alertsBtn.appendChild(alertsLeft);
-    if (alertList.length > 0) {
-      const aBadge = document.createElement('span');
-      aBadge.className = 'nav-count';
-      aBadge.textContent = String(alertList.length);
-      alertsBtn.appendChild(aBadge);
-    }
-    traceWrap.appendChild(alertsBtn);
-
     const pendingRgpCount = alertList.filter((a) => a.cat === 'rgp').length;
-    const gpBtn = document.createElement('button');
-    gpBtn.type = 'button';
-    gpBtn.className = 'nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
-    gpBtn.onclick = () => selectGatePassView();
-    const gpLeft = document.createElement('span');
-    gpLeft.className = 'nav-btn-left';
-    gpLeft.innerHTML = ICONS.gatepass;
-    const gpText = document.createElement('span');
-    gpText.className = 'nav-btn-text';
-    gpText.textContent = 'Gate Pass & Activity';
-    gpLeft.appendChild(gpText);
-    gpBtn.appendChild(gpLeft);
-    if (pendingRgpCount > 0) {
-      const gpBadge = document.createElement('span');
-      gpBadge.className = 'nav-count';
-      gpBadge.textContent = String(pendingRgpCount);
-      gpBtn.appendChild(gpBadge);
+    const showGrn = canViewArea('GRN & Barcode');
+    const showAlerts = canViewArea('ISO Alerts');
+    const showGp = canViewArea('Gate Pass & Activity');
+
+    if (showGrn || showAlerts || showGp) {
+      const traceWrap = document.createElement('div');
+      traceWrap.className = 'nav-divider';
+      const traceLabel = document.createElement('p');
+      traceLabel.className = 'nav-section-label';
+      traceLabel.textContent = 'GRN, Alerts & Traceability';
+      traceWrap.appendChild(traceLabel);
+
+      if (showGrn) {
+        const grnBtn = document.createElement('button');
+        grnBtn.type = 'button';
+        grnBtn.className = 'nav-btn' + (state.activeView === 'grn' ? ' active' : '');
+        grnBtn.onclick = () => selectGrnView('batch');
+        const grnLeft = document.createElement('span');
+        grnLeft.className = 'nav-btn-left';
+        grnLeft.innerHTML = ICONS.barcode;
+        const grnText = document.createElement('span');
+        grnText.className = 'nav-btn-text';
+        grnText.textContent = 'GRN & Barcode Studio';
+        grnLeft.appendChild(grnText);
+        grnBtn.appendChild(grnLeft);
+        traceWrap.appendChild(grnBtn);
+
+        const mGrnBtn = document.createElement('button');
+        mGrnBtn.type = 'button';
+        mGrnBtn.className = 'mobile-nav-btn' + (state.activeView === 'grn' ? ' active' : '');
+        mGrnBtn.innerHTML = ICONS.barcode;
+        const mGrnLabel = document.createElement('span');
+        mGrnLabel.textContent = 'GRN';
+        mGrnBtn.appendChild(mGrnLabel);
+        mGrnBtn.onclick = () => selectGrnView('batch');
+        mobile.appendChild(mGrnBtn);
+      }
+
+      if (showAlerts) {
+        const alertsBtn = document.createElement('button');
+        alertsBtn.type = 'button';
+        alertsBtn.className = 'nav-btn' + (state.activeView === 'alerts' ? ' active' : '');
+        alertsBtn.onclick = () => selectAlertsView();
+        const alertsLeft = document.createElement('span');
+        alertsLeft.className = 'nav-btn-left';
+        alertsLeft.innerHTML = ICONS.alerts;
+        const alertsText = document.createElement('span');
+        alertsText.className = 'nav-btn-text';
+        alertsText.textContent = 'ISO 13485 Alerts';
+        alertsLeft.appendChild(alertsText);
+        alertsBtn.appendChild(alertsLeft);
+        if (alertList.length > 0) {
+          const aBadge = document.createElement('span');
+          aBadge.className = 'nav-count';
+          aBadge.textContent = String(alertList.length);
+          alertsBtn.appendChild(aBadge);
+        }
+        traceWrap.appendChild(alertsBtn);
+
+        const mAlertBtn = document.createElement('button');
+        mAlertBtn.type = 'button';
+        mAlertBtn.className = 'mobile-nav-btn' + (state.activeView === 'alerts' ? ' active' : '');
+        mAlertBtn.innerHTML = ICONS.alerts;
+        const mAlertLabel = document.createElement('span');
+        mAlertLabel.textContent = alertList.length > 0 ? 'Alerts (' + alertList.length + ')' : 'Alerts';
+        mAlertBtn.appendChild(mAlertLabel);
+        mAlertBtn.onclick = () => selectAlertsView();
+        mobile.appendChild(mAlertBtn);
+      }
+
+      if (showGp) {
+        const gpBtn = document.createElement('button');
+        gpBtn.type = 'button';
+        gpBtn.className = 'nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
+        gpBtn.onclick = () => selectGatePassView();
+        const gpLeft = document.createElement('span');
+        gpLeft.className = 'nav-btn-left';
+        gpLeft.innerHTML = ICONS.gatepass;
+        const gpText = document.createElement('span');
+        gpText.className = 'nav-btn-text';
+        gpText.textContent = 'Gate Pass & Activity';
+        gpLeft.appendChild(gpText);
+        gpBtn.appendChild(gpLeft);
+        if (pendingRgpCount > 0) {
+          const gpBadge = document.createElement('span');
+          gpBadge.className = 'nav-count';
+          gpBadge.textContent = String(pendingRgpCount);
+          gpBtn.appendChild(gpBadge);
+        }
+        traceWrap.appendChild(gpBtn);
+
+        const mGpBtn = document.createElement('button');
+        mGpBtn.type = 'button';
+        mGpBtn.className = 'mobile-nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
+        mGpBtn.innerHTML = ICONS.gatepass;
+        const mGpLabel = document.createElement('span');
+        mGpLabel.textContent = pendingRgpCount > 0 ? 'RGP (' + pendingRgpCount + ')' : 'RGP';
+        mGpBtn.appendChild(mGpLabel);
+        mGpBtn.onclick = () => selectGatePassView();
+        mobile.appendChild(mGpBtn);
+      }
+      sidebar.appendChild(traceWrap);
     }
-    traceWrap.appendChild(gpBtn);
-    sidebar.appendChild(traceWrap);
 
-    // Document section in sidebar
-    const docWrap = document.createElement('div');
-    docWrap.className = 'nav-divider';
-    const docLabel = document.createElement('p');
-    docLabel.className = 'nav-section-label';
-    docLabel.textContent = 'Documents & Forms';
-    docWrap.appendChild(docLabel);
+    const showStudio = canViewArea('Documents Studio');
+    const showService = canViewArea('Service Report');
+    if (showStudio || showService) {
+      const docWrap = document.createElement('div');
+      docWrap.className = 'nav-divider';
+      const docLabel = document.createElement('p');
+      docLabel.className = 'nav-section-label';
+      docLabel.textContent = 'Documents & Forms';
+      docWrap.appendChild(docLabel);
 
-    const studioLink = document.createElement('a');
-    studioLink.href = '/documents.html';
-    studioLink.className = 'nav-btn';
-    studioLink.style.textDecoration = 'none';
-    const studioLeft = document.createElement('span');
-    studioLeft.className = 'nav-btn-left';
-    studioLeft.innerHTML = ICONS.doc;
-    const studioText = document.createElement('span');
-    studioText.className = 'nav-btn-text';
-    studioText.textContent = 'Documents & Products';
-    studioLeft.appendChild(studioText);
-    studioLink.appendChild(studioLeft);
-    docWrap.appendChild(studioLink);
+      if (showStudio) {
+        const studioLink = document.createElement('a');
+        studioLink.href = '/documents.html';
+        studioLink.className = 'nav-btn';
+        studioLink.style.textDecoration = 'none';
+        const studioLeft = document.createElement('span');
+        studioLeft.className = 'nav-btn-left';
+        studioLeft.innerHTML = ICONS.doc;
+        const studioText = document.createElement('span');
+        studioText.className = 'nav-btn-text';
+        studioText.textContent = 'Documents & Products';
+        studioLeft.appendChild(studioText);
+        studioLink.appendChild(studioLeft);
+        docWrap.appendChild(studioLink);
+      }
 
-    const docBtn = document.createElement('button');
-    docBtn.type = 'button';
-    docBtn.className = 'nav-btn' + (state.activeView === 'document' ? ' active' : '');
-    docBtn.onclick = () => selectDocumentView();
-    const docLeft = document.createElement('span');
-    docLeft.className = 'nav-btn-left';
-    docLeft.innerHTML = ICONS.doc;
-    const docText = document.createElement('span');
-    docText.className = 'nav-btn-text';
-    docText.textContent = 'Service & Install Doc';
-    docLeft.appendChild(docText);
-    docBtn.appendChild(docLeft);
-    docWrap.appendChild(docBtn);
-    sidebar.appendChild(docWrap);
+      if (showService) {
+        const docBtn = document.createElement('button');
+        docBtn.type = 'button';
+        docBtn.className = 'nav-btn' + (state.activeView === 'document' ? ' active' : '');
+        docBtn.onclick = () => selectDocumentView();
+        const docLeft = document.createElement('span');
+        docLeft.className = 'nav-btn-left';
+        docLeft.innerHTML = ICONS.doc;
+        const docText = document.createElement('span');
+        docText.className = 'nav-btn-text';
+        docText.textContent = 'Service & Install Doc';
+        docLeft.appendChild(docText);
+        docBtn.appendChild(docLeft);
+        docWrap.appendChild(docBtn);
 
-    // GRN & Barcode mobile nav item
-    const mGrnBtn = document.createElement('button');
-    mGrnBtn.type = 'button';
-    mGrnBtn.className = 'mobile-nav-btn' + (state.activeView === 'grn' ? ' active' : '');
-    mGrnBtn.innerHTML = ICONS.barcode;
-    const mGrnLabel = document.createElement('span');
-    mGrnLabel.textContent = 'GRN';
-    mGrnBtn.appendChild(mGrnLabel);
-    mGrnBtn.onclick = () => selectGrnView('batch');
-    mobile.appendChild(mGrnBtn);
+        const mDocBtn = document.createElement('button');
+        mDocBtn.type = 'button';
+        mDocBtn.className = 'mobile-nav-btn' + (state.activeView === 'document' ? ' active' : '');
+        mDocBtn.innerHTML = ICONS.doc;
+        const mDocLabel = document.createElement('span');
+        mDocLabel.textContent = 'Doc';
+        mDocBtn.appendChild(mDocLabel);
+        mDocBtn.onclick = () => selectDocumentView();
+        mobile.appendChild(mDocBtn);
+      }
+      sidebar.appendChild(docWrap);
+    }
 
-    // ISO Alerts mobile nav item
-    const mAlertBtn = document.createElement('button');
-    mAlertBtn.type = 'button';
-    mAlertBtn.className = 'mobile-nav-btn' + (state.activeView === 'alerts' ? ' active' : '');
-    mAlertBtn.innerHTML = ICONS.alerts;
-    const mAlertLabel = document.createElement('span');
-    mAlertLabel.textContent = alertList.length > 0 ? 'Alerts (' + alertList.length + ')' : 'Alerts';
-    mAlertBtn.appendChild(mAlertLabel);
-    mAlertBtn.onclick = () => selectAlertsView();
-    mobile.appendChild(mAlertBtn);
+    if (canViewArea('Users & Access')) {
+      const adminWrap = document.createElement('div');
+      adminWrap.className = 'nav-divider';
+      const adminLabel = document.createElement('p');
+      adminLabel.className = 'nav-section-label';
+      adminLabel.textContent = 'Administration';
+      adminWrap.appendChild(adminLabel);
 
-    // Gate Pass & Activity mobile nav item
-    const mGpBtn = document.createElement('button');
-    mGpBtn.type = 'button';
-    mGpBtn.className = 'mobile-nav-btn' + (state.activeView === 'gatepass' ? ' active' : '');
-    mGpBtn.innerHTML = ICONS.gatepass;
-    const mGpLabel = document.createElement('span');
-    mGpLabel.textContent = pendingRgpCount > 0 ? 'RGP (' + pendingRgpCount + ')' : 'RGP';
-    mGpBtn.appendChild(mGpLabel);
-    mGpBtn.onclick = () => selectGatePassView();
-    mobile.appendChild(mGpBtn);
-
-    // Document mobile nav item
-    const mDocBtn = document.createElement('button');
-    mDocBtn.type = 'button';
-    mDocBtn.className = 'mobile-nav-btn' + (state.activeView === 'document' ? ' active' : '');
-    mDocBtn.innerHTML = ICONS.doc;
-    const mDocLabel = document.createElement('span');
-    mDocLabel.textContent = 'Doc';
-    mDocBtn.appendChild(mDocLabel);
-    mDocBtn.onclick = () => selectDocumentView();
-    mobile.appendChild(mDocBtn);
+      const uBtn = document.createElement('button');
+      uBtn.type = 'button';
+      uBtn.className = 'nav-btn' + (state.activeView === 'users' ? ' active' : '');
+      uBtn.onclick = () => selectUsersView();
+      const uLeft = document.createElement('span');
+      uLeft.className = 'nav-btn-left';
+      uLeft.innerHTML = ICONS.users;
+      const uText = document.createElement('span');
+      uText.className = 'nav-btn-text';
+      uText.textContent = 'Users & Access';
+      uLeft.appendChild(uText);
+      uBtn.appendChild(uLeft);
+      if (state.users.rows.length > 0) {
+        const uBadge = document.createElement('span');
+        uBadge.className = 'nav-count';
+        uBadge.textContent = String(state.users.rows.length);
+        uBtn.appendChild(uBadge);
+      }
+      adminWrap.appendChild(uBtn);
+      sidebar.appendChild(adminWrap);
+    }
   }
 
   function renderHeader() {
     const tab = activeTab();
     const data = activeData();
+    const gpTop = $('gatePassTopBtn');
+    if (gpTop) gpTop.classList.toggle('hidden', !canViewArea('Gate Pass & Activity'));
+    const docsTop = document.querySelector('header .topbar-actions a[href="/documents.html"]');
+    if (docsTop) docsTop.classList.toggle('hidden', !canViewArea('Documents Studio'));
+
     if (state.activeView === 'document') {
       $('crumbParent').textContent = 'Documents';
       $('topbarTitle').textContent = 'Service & Installation Register';
@@ -1102,11 +1295,21 @@
       $('topbarTitle').textContent = 'Gate Pass & Activity Log';
       $('scanBtnDesktop').classList.remove('hidden');
       $('newRecordBtn').classList.add('hidden');
+    } else if (state.activeView === 'users') {
+      $('crumbParent').textContent = 'Administration';
+      $('topbarTitle').textContent = 'Users & Access';
+      $('scanBtnDesktop').classList.add('hidden');
+      $('newRecordBtn').classList.add('hidden');
+    } else if (state.activeView === 'noaccess') {
+      $('crumbParent').textContent = 'Account';
+      $('topbarTitle').textContent = 'Access Pending';
+      $('scanBtnDesktop').classList.add('hidden');
+      $('newRecordBtn').classList.add('hidden');
     } else {
       $('crumbParent').textContent = 'Registers';
       $('topbarTitle').textContent = tab.id;
       $('scanBtnDesktop').classList.remove('hidden');
-      $('newRecordBtn').classList.toggle('hidden', tab.readOnly);
+      $('newRecordBtn').classList.toggle('hidden', isTabReadOnly(tab));
       $('newRecordBtn').disabled = !data;
     }
   }
@@ -1175,8 +1378,12 @@
     $('colKeyBtn').classList.toggle('active', state.columnMode === 'key');
     $('colAllBtn').classList.toggle('active', state.columnMode === 'all');
     $('colAllBtn').textContent = 'All (' + (data ? data.headers.length : '—') + ')';
-    $('newBillBtn').classList.toggle('hidden', tab.id !== 'Inward Register');
-    $('inwardGrnQuickBtn').classList.toggle('hidden', tab.id !== 'Inward Register');
+    const canEditInward = !isTabReadOnly(tab);
+    $('newBillBtn').classList.toggle('hidden', tab.id !== 'Inward Register' || !canEditInward);
+    $('inwardGrnQuickBtn').classList.toggle('hidden', tab.id !== 'Inward Register' || !canViewArea('GRN & Barcode'));
+    if ($('rbacViewOnlyBadge')) {
+      $('rbacViewOnlyBadge').classList.toggle('hidden', tab.readOnly || canEditInward);
+    }
     $('exportCsvBtn').disabled = !data || filteredRows.length === 0;
     const isTabSyncing = state.loadingSheet === tab.id;
     $('refreshBtn').disabled = isTabSyncing;
@@ -1264,7 +1471,7 @@
         btn.textContent = 'Reset Filters';
         btn.onclick = clearFilters;
         empty.appendChild(btn);
-      } else if (!tab.readOnly && data) {
+      } else if (!isTabReadOnly(tab) && data) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-primary';
@@ -1378,7 +1585,7 @@
       const actBtn = document.createElement('button');
       actBtn.type = 'button';
       actBtn.className = 'row-action-btn';
-      if (!tab.readOnly) {
+      if (!isTabReadOnly(tab)) {
         actBtn.innerHTML = ICONS.edit + '<span>Edit</span>';
         actBtn.onclick = () => openDrawer('edit', row);
       } else {
@@ -1439,7 +1646,7 @@
         actionsWrap.appendChild(vb);
       }
 
-      if (!tab.readOnly) {
+      if (!isTabReadOnly(tab)) {
         const eb = document.createElement('button');
         eb.type = 'button';
         eb.className = 'btn';
@@ -1528,19 +1735,31 @@
     const isGrn = state.activeView === 'grn';
     const isAlerts = state.activeView === 'alerts';
     const isGp = state.activeView === 'gatepass';
-    $('registerView').classList.toggle('hidden', isDoc || isGrn || isAlerts || isGp);
+    const isUsers = state.activeView === 'users';
+    const isNoAccess = state.activeView === 'noaccess';
+    $('registerView').classList.toggle('hidden', isDoc || isGrn || isAlerts || isGp || isUsers || isNoAccess);
     $('alertsView').classList.toggle('hidden', !isAlerts);
     $('gatePassView').classList.toggle('hidden', !isGp);
     $('documentView').classList.toggle('hidden', !isDoc);
     $('grnView').classList.toggle('hidden', !isGrn);
+    if ($('usersView')) $('usersView').classList.toggle('hidden', !isUsers);
+    if ($('noAccessView')) $('noAccessView').classList.toggle('hidden', !isNoAccess);
 
     updateSyncIndicatorUi();
+    renderUserProfileCard();
 
+    if (isNoAccess) return;
     if (isDoc) {
+      const canEditDoc = canEditArea('Service Report');
+      if ($('docSaveSheetBtn')) $('docSaveSheetBtn').classList.toggle('hidden', !canEditDoc);
       requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
       return;
     }
     if (isGrn) {
+      const canEditGrn = canEditArea('GRN & Barcode');
+      if ($('grnNewBillOpenBtn')) $('grnNewBillOpenBtn').classList.toggle('hidden', !canEditGrn);
+      if ($('grnSyncAllBtn')) $('grnSyncAllBtn').classList.toggle('hidden', !canEditGrn);
+      if ($('barcodeSyncSheetBtn')) $('barcodeSyncSheetBtn').classList.toggle('hidden', !canEditGrn);
       renderGrnStudio();
       return;
     }
@@ -1550,6 +1769,10 @@
     }
     if (isGp) {
       renderGatePassView();
+      return;
+    }
+    if (isUsers) {
+      renderUsersView();
       return;
     }
 
@@ -1670,6 +1893,12 @@
 
   // Record Inspector & Editor Drawer
   function openDrawer(mode, row) {
+    const tab = activeTab();
+    if ((mode === 'edit' || mode === 'create') && isTabReadOnly(tab)) {
+      showToast('View-only access for ' + tab.id + '.');
+      if (mode === 'edit' && row) mode = 'view';
+      else return;
+    }
     state.drawer = { open: true, mode, row, saving: false, error: null };
     renderDrawer();
     $('drawerBackdrop').classList.remove('hidden');
@@ -1700,7 +1929,7 @@
         ? [row.cells[0], row.cells[2] || row.cells[1]].filter(Boolean).join(' · ')
         : tab.id;
 
-    $('drawerSwitchEditBtn').classList.toggle('hidden', !(mode === 'view' && !tab.readOnly));
+    $('drawerSwitchEditBtn').classList.toggle('hidden', !(mode === 'view' && !isTabReadOnly(tab)));
     $('drawerSaveBtn').classList.toggle('hidden', !isEditing);
     $('drawerSaveBtn').disabled = saving;
     $('drawerSaveBtn').textContent = saving ? 'Saving...' : 'Save to Sheet';
@@ -1708,6 +1937,8 @@
     $('drawerCancelBtn').disabled = saving;
     $('drawerFooterNote').textContent = tab.readOnly
       ? 'Read-only automated summary sheet'
+      : isTabReadOnly(tab)
+      ? 'View-only access for your account'
       : 'Syncs directly to ' + tab.id;
 
     const body = $('drawerBody');
@@ -4303,10 +4534,13 @@
       kpi.appendChild(cell);
     });
 
+    const canEditAlerts = canEditArea('ISO Alerts');
     if ($('alertsSyncMissingBtn')) {
+      $('alertsSyncMissingBtn').classList.toggle('hidden', !canEditAlerts);
       $('alertsSyncMissingBtn').textContent = missingCount > 0 ? `Sync Missing Inward (${missingCount})` : 'Sync Missing Inward';
       $('alertsSyncMissingBtn').classList.toggle('btn-primary', missingCount > 0);
     }
+    $('alertsPromoteBtn').classList.toggle('hidden', !canEditAlerts);
     $('alertsPromoteBtn').disabled = readyCount === 0;
     $('alertsPromoteBtn').textContent = readyCount > 0 ? `Promote Approved to Master (${readyCount})` : 'Master Stock Up to Date';
 
@@ -4656,9 +4890,10 @@
     $('billEntryOkBox').classList.add('hidden');
 
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch('/api/extract-bill', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           fileName: state.billEntry.fileName,
           mimeType: state.billEntry.mimeType,
@@ -5521,6 +5756,10 @@
   }
 
   function saveServiceReportToSheet() {
+    if (!canEditArea('Service Report')) {
+      showToast('View-only access for Service Report.');
+      return;
+    }
     const inst = $('docInstName').value.trim();
     const model = $('docEquipModel').value.trim();
     if (!inst && !model) {
@@ -6983,10 +7222,14 @@
       });
     }
 
+    const canEditGp = canEditArea('Gate Pass & Activity');
+    const issueTabBtn = document.querySelector('#gpSubTabs .seg-btn[data-gp-tab="issue"]');
+    if (issueTabBtn) issueTabBtn.classList.toggle('hidden', !canEditGp);
+    if (!canEditGp && state.gp.subTab === 'issue') state.gp.subTab = 'active';
     document.querySelectorAll('#gpSubTabs .seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.gpTab === state.gp.subTab);
     });
-    $('gpPanelIssue').classList.toggle('hidden', state.gp.subTab !== 'issue');
+    $('gpPanelIssue').classList.toggle('hidden', state.gp.subTab !== 'issue' || !canEditGp);
     $('gpPanelActive').classList.toggle('hidden', state.gp.subTab !== 'active');
     $('gpPanelLog').classList.toggle('hidden', state.gp.subTab !== 'log');
 
@@ -7064,7 +7307,7 @@
     $('retryBtn').onclick = () => loadTab(state.activeTabIndex);
     $('toastCloseBtn').onclick = () => $('toastBanner').classList.add('hidden');
     $('newRecordBtn').onclick = () => {
-      if (!activeTab().readOnly && activeData()) openDrawer('create', null);
+      if (!isTabReadOnly(activeTab()) && activeData()) openDrawer('create', null);
     };
 
     // ISO Alerts view events
@@ -7371,8 +7614,46 @@
 
     // Gate Pass, Internal Transfer & ISO Activity Log events
     if ($('gatePassTopBtn')) {
-      $('gatePassTopBtn').onclick = () => selectGatePassView('issue');
+      $('gatePassTopBtn').onclick = () => selectGatePassView(canEditArea('Gate Pass & Activity') ? 'issue' : 'active');
     }
+    if ($('sidebarSignOutBtn')) $('sidebarSignOutBtn').onclick = () => hasAuthModule() && window.SMDAuth.signOut();
+    if ($('signOutMobileBtn')) $('signOutMobileBtn').onclick = () => hasAuthModule() && window.SMDAuth.signOut();
+    if ($('noAccessSignOutBtn')) $('noAccessSignOutBtn').onclick = () => hasAuthModule() && window.SMDAuth.signOut();
+
+    // Users & Access Admin events
+    if ($('usersReloadBtn')) $('usersReloadBtn').onclick = () => loadUsersAccessSheet(true);
+    if ($('usersAddBtn')) $('usersAddBtn').onclick = () => openUserAccessModal(null);
+    if ($('usersExportCsvBtn')) $('usersExportCsvBtn').onclick = exportUsersAccessCsv;
+    if ($('usersSearchInput')) {
+      $('usersSearchInput').addEventListener('input', (e) => {
+        state.users.search = e.target.value || '';
+        renderUsersView();
+      });
+    }
+    if ($('usersStatusFilter')) {
+      $('usersStatusFilter').onchange = (e) => {
+        state.users.statusFilter = e.target.value || 'all';
+        renderUsersView();
+      };
+    }
+    if ($('usersRoleFilter')) {
+      $('usersRoleFilter').onchange = (e) => {
+        state.users.roleFilter = e.target.value || 'all';
+        renderUsersView();
+      };
+    }
+    if ($('userAccessCloseBtn')) $('userAccessCloseBtn').onclick = closeUserAccessModal;
+    if ($('uaCancelBtn')) $('uaCancelBtn').onclick = closeUserAccessModal;
+    if ($('userAccessBackdrop')) {
+      $('userAccessBackdrop').addEventListener('click', (e) => {
+        if (e.target === $('userAccessBackdrop') && !state.users.saving) closeUserAccessModal();
+      });
+    }
+    if ($('uaRole')) $('uaRole').onchange = applyRolePresetToMatrix;
+    if ($('uaAllViewBtn')) $('uaAllViewBtn').onclick = () => setAllMatrixLevels('View');
+    if ($('uaAllEditBtn')) $('uaAllEditBtn').onclick = () => setAllMatrixLevels('Edit');
+    if ($('uaAllNoneBtn')) $('uaAllNoneBtn').onclick = () => setAllMatrixLevels('None');
+    if ($('userAccessForm')) $('userAccessForm').addEventListener('submit', handleSaveUserAccessSubmit);
     $('gpReloadBtn').onclick = async () => {
       await ensureSheetsLoaded(['Master Inventory', 'Document Log', 'Outward Issue Log', 'Inward Register', 'Service Log', 'Activity Log'], true);
       showToast('Reloaded live registers for Gate Pass & Activity Log.');
@@ -8155,6 +8436,556 @@
     runWithPasscode(exec);
   }
 
+  // =========================================================================
+  // USERS & ACCESS CONTROL (RBAC) ADMIN SCREEN
+  // =========================================================================
+  let confirmAccessResolver = null;
+
+  function openConfirmAccessDialog(message) {
+    return new Promise((resolve) => {
+      confirmAccessResolver = resolve;
+      $('confirmAccessMessage').textContent = message;
+      $('confirmAccessBackdrop').classList.remove('hidden');
+
+      const finish = (ok) => {
+        $('confirmAccessBackdrop').classList.add('hidden');
+        const r = confirmAccessResolver;
+        confirmAccessResolver = null;
+        if (r) r(ok);
+      };
+      $('confirmAccessOkBtn').onclick = () => finish(true);
+      $('confirmAccessCancelBtn').onclick = () => finish(false);
+      $('confirmAccessCloseBtn').onclick = () => finish(false);
+    });
+  }
+
+  function getUsersAreas() {
+    return hasAuthModule()
+      ? window.SMDAuth.AREAS
+      : [
+          'Inward Register', 'Master Inventory', 'Outward Issue Log', 'AVL',
+          'Stock Summary & ROP', 'ISO Alerts', 'Gate Pass & Activity',
+          'GRN & Barcode', 'Documents Studio', 'Service Report', 'Users & Access'
+        ];
+  }
+
+  function getUsersHeaders() {
+    return hasAuthModule()
+      ? window.SMDAuth.USERS_HEADERS
+      : ['Email', 'Full Name', 'Role', 'Active', ...getUsersAreas(), 'Last Login', 'Updated By', 'Notes'];
+  }
+
+  async function selectUsersView() {
+    if (!canViewArea('Users & Access')) {
+      showToast('Admin permission required for Users & Access.');
+      return;
+    }
+    state.activeView = 'users';
+    renderAll();
+    if (state.users.rows.length === 0 && !state.users.loading) {
+      await loadUsersAccessSheet(false);
+    }
+  }
+
+  async function loadUsersAccessSheet(forceToast = false) {
+    state.users.loading = true;
+    state.users.error = null;
+    state.users.sheetMissing = false;
+    renderUsersView();
+    try {
+      const json = await postGas({ action: 'list', sheet: 'Users & Access' });
+      const values = Array.isArray(json.values) ? json.values : [];
+      const headers = values.length > 0 ? values[0].map((h) => String(h || '').trim()) : getUsersHeaders();
+      const map = {};
+      headers.forEach((h, i) => { map[h] = i; });
+      const rows = [];
+      const startRow = Number(json.headerRow) || 1;
+      for (let i = 1; i < values.length; i++) {
+        const raw = values[i];
+        if (!Array.isArray(raw)) continue;
+        const email = String(raw[map.Email] || '').trim().toLowerCase();
+        if (!email) continue;
+        const perms = {};
+        getUsersAreas().forEach((area) => {
+          const rawLvl = map[area] >= 0 ? raw[map[area]] : 'None';
+          perms[area] = hasAuthModule() ? window.SMDAuth.normalizeLevel(rawLvl, area) : String(rawLvl || 'None');
+        });
+        const activeRaw = map.Active >= 0 ? String(raw[map.Active] || '').trim().toLowerCase() : 'yes';
+        rows.push({
+          sheetRow: startRow + i,
+          email,
+          fullName: map['Full Name'] >= 0 ? String(raw[map['Full Name']] || '').trim() : '',
+          role: map.Role >= 0 ? String(raw[map.Role] || '').trim() || 'Custom' : 'Custom',
+          active: activeRaw === 'yes' || activeRaw === 'true' || activeRaw === '1' || activeRaw === 'active',
+          permissions: perms,
+          lastLogin: map['Last Login'] >= 0 ? String(raw[map['Last Login']] || '').trim() : '',
+          updatedBy: map['Updated By'] >= 0 ? String(raw[map['Updated By']] || '').trim() : '',
+          notes: map.Notes >= 0 ? String(raw[map.Notes] || '').trim() : '',
+          raw
+        });
+      }
+      state.users.headers = headers;
+      state.users.rows = rows;
+      if (forceToast) showToast('Loaded ' + rows.length + ' user(s) from Users & Access sheet.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/unknown sheet|not found/i.test(msg)) {
+        state.users.sheetMissing = true;
+        state.users.error = null;
+      } else {
+        state.users.error = 'Could not load Users & Access sheet: ' + msg;
+      }
+    } finally {
+      state.users.loading = false;
+      renderNav();
+      renderUsersView();
+    }
+  }
+
+  function renderUsersView() {
+    if (!$('usersTableWrap')) return;
+    const canEditUsers = canEditArea('Users & Access');
+    if ($('usersAddBtn')) $('usersAddBtn').classList.toggle('hidden', !canEditUsers);
+    if ($('usersSheetNotice')) $('usersSheetNotice').classList.toggle('hidden', !state.users.sheetMissing);
+    if ($('usersErrorBanner')) {
+      $('usersErrorBanner').classList.toggle('hidden', !state.users.error);
+      if (state.users.error) $('usersErrorText').textContent = state.users.error;
+    }
+
+    const rows = state.users.rows;
+    const activeCount = rows.filter((r) => r.active).length;
+    const adminCount = rows.filter((r) => r.active && r.permissions['Users & Access'] === 'Edit').length;
+    const blockedCount = rows.length - activeCount;
+
+    const kpi = $('usersKpiStrip');
+    if (kpi) {
+      kpi.textContent = '';
+      [
+        { label: 'Total Users', value: String(rows.length), sub: 'Google accounts in sheet', tone: 'neutral' },
+        { label: 'Active Users', value: String(activeCount), sub: 'Can sign in now', tone: 'positive' },
+        { label: 'Admins', value: String(adminCount), sub: 'Can manage access', tone: 'neutral' },
+        { label: 'Blocked / Inactive', value: String(blockedCount), sub: 'Sign-in disabled', tone: blockedCount > 0 ? 'warning' : 'positive' }
+      ].forEach((m) => {
+        const cell = document.createElement('div');
+        cell.className = 'kpi-cell';
+        cell.innerHTML = `<p class="kpi-label">${escHtml(m.label)}</p><p class="kpi-value mono ${m.tone ? 'tone-' + m.tone : ''}">${escHtml(m.value)}</p><p class="kpi-sub">${escHtml(m.sub)}</p>`;
+        kpi.appendChild(cell);
+      });
+    }
+
+    const wrap = $('usersTableWrap');
+    wrap.textContent = '';
+    if (state.users.loading) {
+      wrap.innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted);">Loading Users &amp; Access sheet...</div>';
+      return;
+    }
+    if (state.users.sheetMissing) {
+      wrap.innerHTML = '<div style="padding:36px 20px;text-align:center;color:var(--text-secondary);"><strong>Users &amp; Access tab is not yet active in Google Apps Script.</strong><br/><span style="font-size:13px;color:var(--text-muted);">Download the updated <code>vercel.gs</code> above, paste it into Extensions &rarr; Apps Script, deploy a <em>New version</em>, and click Reload Sheet.</span></div>';
+      return;
+    }
+
+    const q = state.users.search.trim().toLowerCase();
+    const filtered = rows.filter((r) => {
+      if (state.users.statusFilter === 'active' && !r.active) return false;
+      if (state.users.statusFilter === 'inactive' && r.active) return false;
+      if (state.users.roleFilter !== 'all' && r.role !== state.users.roleFilter) return false;
+      if (q) {
+        const hay = [r.email, r.fullName, r.role, r.notes].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      wrap.innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted);">No matching users found. Click <strong>+ Add User</strong> to authorize a Google account.</div>';
+      return;
+    }
+
+    const tblWrap = document.createElement('div');
+    tblWrap.className = 'ua-table-wrap';
+    const tbl = document.createElement('table');
+    tbl.className = 'ua-table';
+    tbl.innerHTML = '<thead><tr><th>User &amp; Google Email</th><th>Role</th><th>Status</th><th>Area Access</th><th>Updated</th><th>Actions</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+
+    const areas = getUsersAreas();
+    const ownerSet = new Set(hasAuthModule() ? window.SMDAuth.BOOTSTRAP_ADMINS : ['aqasteamchat@gmail.com']);
+
+    filtered.forEach((r) => {
+      const tr = document.createElement('tr');
+      const tdUser = document.createElement('td');
+      const nameEl = document.createElement('div');
+      nameEl.style.fontWeight = '600';
+      nameEl.textContent = r.fullName || r.email;
+      const emailEl = document.createElement('div');
+      emailEl.className = 'mono';
+      emailEl.style.fontSize = '12px';
+      emailEl.style.color = 'var(--text-muted)';
+      emailEl.textContent = r.email;
+      tdUser.appendChild(nameEl);
+      tdUser.appendChild(emailEl);
+      if (r.notes) {
+        const nEl = document.createElement('div');
+        nEl.style.fontSize = '11.5px';
+        nEl.style.color = 'var(--text-secondary)';
+        nEl.style.marginTop = '2px';
+        nEl.textContent = r.notes;
+        tdUser.appendChild(nEl);
+      }
+
+      const tdRole = document.createElement('td');
+      const roleSpan = document.createElement('span');
+      roleSpan.className = 'ua-role-badge';
+      roleSpan.textContent = r.role;
+      tdRole.appendChild(roleSpan);
+
+      const tdStatus = document.createElement('td');
+      const stSpan = document.createElement('span');
+      stSpan.className = 'ua-chip ' + (r.active ? 'ua-chip-edit' : 'ua-chip-blocked');
+      stSpan.textContent = r.active ? 'Active' : 'Blocked';
+      tdStatus.appendChild(stSpan);
+
+      const tdPerms = document.createElement('td');
+      const chipRow = document.createElement('div');
+      chipRow.className = 'ua-chip-row';
+      const edits = areas.filter((a) => r.permissions[a] === 'Edit');
+      const views = areas.filter((a) => r.permissions[a] === 'View');
+      const nones = areas.filter((a) => r.permissions[a] === 'None');
+      if (edits.length === areas.length - 1 && views.length === 1 && views[0] === 'Stock Summary & ROP') {
+        const c = document.createElement('span');
+        c.className = 'ua-chip ua-chip-edit';
+        c.textContent = 'Full Edit Access (All Areas)';
+        chipRow.appendChild(c);
+      } else {
+        edits.forEach((a) => {
+          const c = document.createElement('span');
+          c.className = 'ua-chip ua-chip-edit';
+          c.textContent = 'Edit: ' + a;
+          chipRow.appendChild(c);
+        });
+        views.forEach((a) => {
+          const c = document.createElement('span');
+          c.className = 'ua-chip ua-chip-view';
+          c.textContent = 'View: ' + a;
+          chipRow.appendChild(c);
+        });
+        if (edits.length === 0 && views.length === 0) {
+          const c = document.createElement('span');
+          c.className = 'ua-chip ua-chip-none';
+          c.textContent = 'No areas assigned';
+          chipRow.appendChild(c);
+        } else if (nones.length > 0 && edits.length + views.length > 4) {
+          const c = document.createElement('span');
+          c.className = 'ua-chip ua-chip-none';
+          c.textContent = nones.length + ' hidden';
+          chipRow.appendChild(c);
+        }
+      }
+      tdPerms.appendChild(chipRow);
+
+      const tdUpd = document.createElement('td');
+      tdUpd.style.fontSize = '12px';
+      tdUpd.style.color = 'var(--text-muted)';
+      tdUpd.textContent = r.updatedBy || '—';
+
+      const tdAct = document.createElement('td');
+      if (canEditUsers) {
+        const actWrap = document.createElement('div');
+        actWrap.style.display = 'flex';
+        actWrap.style.gap = '6px';
+        actWrap.style.flexWrap = 'wrap';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn';
+        editBtn.style.minHeight = '30px';
+        editBtn.style.padding = '4px 10px';
+        editBtn.style.fontSize = '12px';
+        editBtn.textContent = 'Edit';
+        editBtn.onclick = () => openUserAccessModal(r);
+        actWrap.appendChild(editBtn);
+
+        if (!ownerSet.has(r.email)) {
+          const togBtn = document.createElement('button');
+          togBtn.type = 'button';
+          togBtn.className = 'btn';
+          togBtn.style.minHeight = '30px';
+          togBtn.style.padding = '4px 10px';
+          togBtn.style.fontSize = '12px';
+          togBtn.textContent = r.active ? 'Block' : 'Activate';
+          togBtn.onclick = () => toggleUserActive(r);
+          actWrap.appendChild(togBtn);
+        }
+        tdAct.appendChild(actWrap);
+      } else {
+        tdAct.textContent = 'View only';
+      }
+
+      tr.appendChild(tdUser);
+      tr.appendChild(tdRole);
+      tr.appendChild(tdStatus);
+      tr.appendChild(tdPerms);
+      tr.appendChild(tdUpd);
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+
+    tbl.appendChild(tbody);
+    tblWrap.appendChild(tbl);
+    wrap.appendChild(tblWrap);
+  }
+
+  function renderMatrixFields(permissions) {
+    const grid = $('uaMatrixGrid');
+    grid.textContent = '';
+    getUsersAreas().forEach((area) => {
+      const item = document.createElement('div');
+      item.className = 'ua-matrix-item';
+      const lbl = document.createElement('label');
+      lbl.textContent = area;
+      const sel = document.createElement('select');
+      sel.dataset.uaArea = area;
+      const opts = area === 'Stock Summary & ROP'
+        ? [['View', 'View'], ['None', 'Hidden']]
+        : [['Edit', 'Edit'], ['View', 'View'], ['None', 'Hidden']];
+      opts.forEach(([val, text]) => {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = text;
+        sel.appendChild(o);
+      });
+      sel.value = permissions[area] || 'None';
+      sel.onchange = () => {
+        if ($('uaRole').value !== 'Custom') $('uaRole').value = 'Custom';
+      };
+      lbl.htmlFor = 'ua-area-' + area.replace(/[^a-z0-9]+/gi, '-');
+      sel.id = lbl.htmlFor;
+      item.appendChild(lbl);
+      item.appendChild(sel);
+      grid.appendChild(item);
+    });
+  }
+
+  function applyRolePresetToMatrix() {
+    const role = $('uaRole').value;
+    const presets = hasAuthModule() ? window.SMDAuth.ROLE_PRESETS : {};
+    if (presets[role]) {
+      renderMatrixFields(presets[role]);
+    }
+  }
+
+  function setAllMatrixLevels(level) {
+    document.querySelectorAll('#uaMatrixGrid select[data-ua-area]').forEach((sel) => {
+      const area = sel.dataset.uaArea;
+      sel.value = area === 'Stock Summary & ROP' && level === 'Edit' ? 'View' : level;
+    });
+    $('uaRole').value = 'Custom';
+  }
+
+  function openUserAccessModal(userRow) {
+    if (!canEditArea('Users & Access')) return;
+    state.users.editingRow = userRow || null;
+    $('uaErrorBox').classList.add('hidden');
+    const isEdit = Boolean(userRow);
+    $('userAccessTitle').textContent = isEdit ? 'Edit User Access' : 'Add New User';
+    $('uaEmail').value = isEdit ? userRow.email : '';
+    $('uaEmail').disabled = isEdit;
+    $('uaName').value = isEdit ? userRow.fullName : '';
+    $('uaRole').value = isEdit ? userRow.role : 'Storekeeper';
+    $('uaActive').value = isEdit ? (userRow.active ? 'Yes' : 'No') : 'Yes';
+    $('uaNotes').value = isEdit ? userRow.notes : '';
+    const ownerSet = new Set(hasAuthModule() ? window.SMDAuth.BOOTSTRAP_ADMINS : ['aqasteamchat@gmail.com']);
+    $('uaActive').disabled = isEdit && ownerSet.has(userRow.email);
+    const presets = hasAuthModule() ? window.SMDAuth.ROLE_PRESETS : {};
+    renderMatrixFields(isEdit ? userRow.permissions : (presets.Storekeeper || {}));
+    $('userAccessBackdrop').classList.remove('hidden');
+  }
+
+  function closeUserAccessModal() {
+    if (state.users.saving) return;
+    $('userAccessBackdrop').classList.add('hidden');
+  }
+
+  function buildUserSheetRowArray(entry) {
+    const headers = state.users.headers.length > 0 ? state.users.headers : getUsersHeaders();
+    return headers.map((h) => {
+      if (h === 'Email') return entry.email;
+      if (h === 'Full Name') return entry.fullName;
+      if (h === 'Role') return entry.role;
+      if (h === 'Active') return entry.active ? 'Yes' : 'No';
+      if (h === 'Last Login') return entry.lastLogin || '';
+      if (h === 'Updated By') return entry.updatedBy || '';
+      if (h === 'Notes') return entry.notes || '';
+      if (Object.prototype.hasOwnProperty.call(entry.permissions, h)) {
+        return entry.permissions[h];
+      }
+      return '';
+    });
+  }
+
+  async function handleSaveUserAccessSubmit(e) {
+    e.preventDefault();
+    const errBox = $('uaErrorBox');
+    errBox.classList.add('hidden');
+
+    const email = $('uaEmail').value.trim().toLowerCase();
+    const fullName = $('uaName').value.trim();
+    const role = $('uaRole').value;
+    const active = $('uaActive').value === 'Yes';
+    const notes = $('uaNotes').value.trim();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errBox.textContent = 'Enter a valid Google email address.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    if (!fullName) {
+      errBox.textContent = 'Enter the user\'s full name.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    const editing = state.users.editingRow;
+    if (!editing && state.users.rows.some((r) => r.email === email)) {
+      errBox.textContent = 'This email already exists. Click Edit on that row instead.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    const perms = {};
+    document.querySelectorAll('#uaMatrixGrid select[data-ua-area]').forEach((sel) => {
+      perms[sel.dataset.uaArea] = sel.value;
+    });
+    const ownerSet = new Set(hasAuthModule() ? window.SMDAuth.BOOTSTRAP_ADMINS : ['aqasteamchat@gmail.com']);
+    if (ownerSet.has(email)) {
+      perms['Users & Access'] = 'Edit';
+    }
+
+    const editAreas = Object.keys(perms).filter((a) => perms[a] === 'Edit').length;
+    const viewAreas = Object.keys(perms).filter((a) => perms[a] === 'View').length;
+    const actionLabel = editing ? 'Update access for' : 'Grant access to';
+    const confirmed = await openConfirmAccessDialog(
+      `${actionLabel} ${fullName} (${email})?\nRole: ${role} · Status: ${active ? 'Active' : 'Blocked'} · ${editAreas} Edit, ${viewAreas} View area(s).`
+    );
+    if (!confirmed) return;
+
+    const currentAdminEmail = hasAuthModule() && window.SMDAuth.getUser() ? window.SMDAuth.getUser().email : 'Admin';
+    const values = buildUserSheetRowArray({
+      email,
+      fullName,
+      role,
+      active,
+      permissions: perms,
+      lastLogin: editing ? editing.lastLogin : '',
+      updatedBy: currentAdminEmail + ' (' + new Date().toISOString().slice(0, 10) + ')',
+      notes
+    });
+
+    const exec = async (codeToUse) => {
+      state.users.saving = true;
+      $('uaSaveBtn').disabled = true;
+      $('uaSaveBtn').textContent = 'Saving…';
+      try {
+        if (editing) {
+          await postGas({ action: 'update', sheet: 'Users & Access', row: editing.sheetRow, values, passcode: codeToUse });
+        } else {
+          await postGas({ action: 'append', sheet: 'Users & Access', values, passcode: codeToUse });
+        }
+        state.passcode = codeToUse;
+        try { sessionStorage.setItem('pc', codeToUse); } catch {}
+        updatePasscodeUi();
+        closeUserAccessModal();
+        showToast((editing ? 'Updated access for ' : 'Added user ') + email + '.');
+        await loadUsersAccessSheet(false);
+        if (hasAuthModule() && window.SMDAuth.getUser() && window.SMDAuth.getUser().email === email) {
+          await window.SMDAuth.refreshPermissions();
+          renderAll();
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/passcode/i.test(msg)) {
+          state.passcode = '';
+          try { sessionStorage.removeItem('pc'); } catch {}
+          updatePasscodeUi();
+          state.pendingCallback = (c) => exec(c);
+          openPasscodeModal(msg);
+        } else {
+          errBox.textContent = msg;
+          errBox.classList.remove('hidden');
+        }
+      } finally {
+        state.users.saving = false;
+        $('uaSaveBtn').disabled = false;
+        $('uaSaveBtn').textContent = 'Review & Save';
+      }
+    };
+
+    runWithPasscode(exec);
+  }
+
+  async function toggleUserActive(userRow) {
+    const nextActive = !userRow.active;
+    const confirmed = await openConfirmAccessDialog(
+      `${nextActive ? 'Activate' : 'Block'} Google sign-in access for ${userRow.fullName || userRow.email} (${userRow.email})?`
+    );
+    if (!confirmed) return;
+
+    const currentAdminEmail = hasAuthModule() && window.SMDAuth.getUser() ? window.SMDAuth.getUser().email : 'Admin';
+    const values = buildUserSheetRowArray({
+      ...userRow,
+      active: nextActive,
+      updatedBy: currentAdminEmail + ' (' + new Date().toISOString().slice(0, 10) + ')'
+    });
+
+    const exec = async (codeToUse) => {
+      try {
+        await postGas({ action: 'update', sheet: 'Users & Access', row: userRow.sheetRow, values, passcode: codeToUse });
+        state.passcode = codeToUse;
+        try { sessionStorage.setItem('pc', codeToUse); } catch {}
+        updatePasscodeUi();
+        showToast((nextActive ? 'Activated ' : 'Blocked ') + userRow.email + '.');
+        await loadUsersAccessSheet(false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/passcode/i.test(msg)) {
+          state.passcode = '';
+          try { sessionStorage.removeItem('pc'); } catch {}
+          updatePasscodeUi();
+          state.pendingCallback = (c) => exec(c);
+          openPasscodeModal(msg);
+        } else {
+          showToast('Could not update user: ' + msg);
+        }
+      }
+    };
+
+    runWithPasscode(exec);
+  }
+
+  function exportUsersAccessCsv() {
+    if (state.users.rows.length === 0) {
+      showToast('No user access rows to export.');
+      return;
+    }
+    const headers = state.users.headers.length > 0 ? state.users.headers : getUsersHeaders();
+    const escCsv = (v) => {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [headers.map(escCsv).join(',')];
+    state.users.rows.forEach((r) => {
+      lines.push(buildUserSheetRowArray(r).map(escCsv).join(','));
+    });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sastha-medistek-users-access-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function init() {
     applyTheme(readTheme());
     state.passcode = readPasscode();
@@ -8176,6 +9007,11 @@
         .catch(() => {});
     }
 
+    // Require verified Google sign-in and authorized Users & Access role before loading data
+    if (window.SMDAuthReady) {
+      await window.SMDAuthReady;
+    }
+
     try {
       const res = await fetch('/config.json');
       state.config = await res.json();
@@ -8187,36 +9023,72 @@
 
     initDocumentControls();
     wireEvents();
+    renderUserProfileCard();
     await refreshOfflineStatusUi();
 
     const params = new URLSearchParams(window.location.search || '');
     const viewParam = params.get('view');
     if (viewParam === 'alerts') {
-      await selectAlertsView();
+      state.activeView = 'alerts';
     } else if (viewParam === 'gatepass' || viewParam === 'rgp') {
-      await selectGatePassView(params.get('tab') || 'issue');
+      state.activeView = 'gatepass';
     } else if (viewParam === 'document') {
-      selectDocumentView();
-      await loadTab(0);
+      state.activeView = 'document';
     } else if (viewParam === 'grn') {
-      await selectGrnView('batch');
+      state.activeView = 'grn';
+    } else if (viewParam === 'users') {
+      state.activeView = 'users';
     } else {
-      renderAll();
-      await loadTab(0);
+      state.activeView = 'register';
     }
 
-    // Warm secondary registers quietly for instant Alerts badge, Gate Pass, Scanner & Presets
-    ensureSheetsLoaded([
+    const fallback = ensureCurrentViewAllowed();
+    if (fallback) {
+      state.activeView = fallback.view;
+      if (fallback.tabIdx != null) state.activeTabIndex = fallback.tabIdx;
+    }
+
+    if (state.activeView === 'noaccess') {
+      renderAll();
+      return;
+    } else if (state.activeView === 'alerts') {
+      await selectAlertsView();
+    } else if (state.activeView === 'gatepass') {
+      await selectGatePassView(params.get('tab') || (canEditArea('Gate Pass & Activity') ? 'issue' : 'active'));
+    } else if (state.activeView === 'document') {
+      selectDocumentView();
+      if (canViewArea('Master Inventory')) await loadTab(1).catch(() => {});
+    } else if (state.activeView === 'grn') {
+      await selectGrnView('batch');
+    } else if (state.activeView === 'users') {
+      await selectUsersView();
+    } else {
+      renderAll();
+      await loadTab(state.activeTabIndex);
+    }
+
+    // Warm only permitted secondary registers quietly
+    const warmList = [
       'Master Inventory',
       'Approved Vendor List (AVL)',
       'Stock Summary & ROP',
       'Outward Issue Log',
       'Document Log',
       'Activity Log'
-    ]).then(() => {
-      renderNav();
-      maybeFireWeeklyAuditNotification(false);
+    ].filter((sheetName) => {
+      if (sheetName === 'Approved Vendor List (AVL)') return canViewArea('AVL') || canViewArea('Inward Register') || canViewArea('ISO Alerts');
+      if (sheetName === 'Document Log') return canViewArea('Documents Studio') || canViewArea('Gate Pass & Activity') || canViewArea('ISO Alerts');
+      if (sheetName === 'Activity Log') return canViewArea('Gate Pass & Activity') || canViewArea('ISO Alerts');
+      if (sheetName === 'Stock Summary & ROP') return canViewArea('Stock Summary & ROP') || canViewArea('ISO Alerts');
+      return canViewArea(sheetName) || canViewArea('ISO Alerts') || canViewArea('Gate Pass & Activity') || canViewArea('GRN & Barcode');
     });
+
+    if (warmList.length > 0) {
+      ensureSheetsLoaded(warmList).then(() => {
+        renderNav();
+        maybeFireWeeklyAuditNotification(false);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

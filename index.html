@@ -27,9 +27,10 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=17" />
+  <link rel="stylesheet" href="/styles.css?v=18" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
-  <script src="/app.js?v=19" defer></script>
+  <script type="module" src="/assets/js/auth-rbac.js?v=1"></script>
+  <script src="/app.js?v=20" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -76,6 +77,17 @@
             <span id="themeLabelDesktop">Dark Appearance</span>
           </span>
         </button>
+
+        <div class="sidebar-user-card hidden" id="sidebarUserCard">
+          <div class="sidebar-user-avatar" id="sidebarUserAvatar">SM</div>
+          <div class="sidebar-user-meta">
+            <div class="sidebar-user-name" id="sidebarUserName">Signed In</div>
+            <div class="sidebar-user-email" id="sidebarUserEmail"></div>
+          </div>
+          <button type="button" class="sidebar-signout-btn" id="sidebarSignOutBtn" title="Sign out of Google account" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -96,6 +108,9 @@
           <button type="button" class="btn sm-only hidden" id="pwaInstallTopBtn">Install</button>
 
           <button type="button" class="btn-icon mobile-only" id="themeToggleMobile" aria-label="Toggle appearance"></button>
+          <button type="button" class="btn-icon mobile-only hidden" id="signOutMobileBtn" aria-label="Sign out" title="Sign out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
 
           <button type="button" class="btn sm-plus-only" id="gatePassTopBtn" title="Open Gate Pass, Transfers &amp; ISO Activity Log">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
@@ -134,6 +149,7 @@
           <div class="view-header">
             <p class="view-desc" id="sheetDesc"></p>
             <div class="sync-meta" id="syncMeta" aria-live="polite">
+              <span class="rbac-view-badge hidden" id="rbacViewOnlyBadge">View Only</span>
               <span class="sync-dot" id="syncStatusDot" aria-hidden="true"></span>
               <span id="syncSourceLabel">Live Google Sheets Sync</span>
               <span id="syncSep" class="hidden" aria-hidden="true">&middot;</span>
@@ -704,6 +720,75 @@
             </div>
           </section>
         </div>
+
+        <!-- Users & Access Control (RBAC) View -->
+        <div id="usersView" class="trace-shell hidden">
+          <div class="view-header">
+            <p class="view-desc">
+              Control Google account sign-in and assign <strong>Edit</strong>, <strong>View</strong>, or <strong>Hidden</strong> access for each register and studio tool. Stored live in the <strong>Users &amp; Access</strong> Google Sheet tab.
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="usersReloadBtn">Reload Sheet</button>
+              <button type="button" class="btn" id="usersExportCsvBtn">Export CSV</button>
+              <button type="button" class="btn btn-primary" id="usersAddBtn">+ Add User</button>
+            </div>
+          </div>
+
+          <div class="banner banner-error hidden" id="usersErrorBanner" role="alert">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span id="usersErrorText"></span>
+            </div>
+          </div>
+
+          <div class="banner banner-ok hidden" id="usersSheetNotice" role="status" style="background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn);">
+            <div class="banner-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span id="usersSheetNoticeText">Update <code>vercel.gs</code> in Apps Script and deploy a New version to activate the live <strong>Users &amp; Access</strong> tab.</span>
+            </div>
+            <a href="/vercel.gs" download="vercel.gs" class="btn">Download vercel.gs</a>
+          </div>
+
+          <section class="kpi-strip" id="usersKpiStrip" aria-label="User access summary"></section>
+
+          <section class="toolbar-wrap">
+            <div class="toolbar-row">
+              <div class="search-row">
+                <div class="search-box">
+                  <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input type="search" id="usersSearchInput" class="search-input" placeholder="Search by email, name, or role..." />
+                </div>
+              </div>
+              <div class="toolbar-controls">
+                <select id="usersStatusFilter" class="select-control" aria-label="Filter by status">
+                  <option value="all">All Users</option>
+                  <option value="active">Active Only</option>
+                  <option value="inactive">Inactive / Blocked</option>
+                </select>
+                <select id="usersRoleFilter" class="select-control" aria-label="Filter by role">
+                  <option value="all">All Roles</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Storekeeper">Storekeeper</option>
+                  <option value="Service Engineer">Service Engineer</option>
+                  <option value="Sales & Docs">Sales &amp; Docs</option>
+                  <option value="Viewer">Viewer</option>
+                  <option value="Custom">Custom</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="grid-card" id="usersTableWrap"></section>
+        </div>
+
+        <!-- No Access Assigned Fallback View -->
+        <div id="noAccessView" class="trace-shell hidden">
+          <div class="doc-card" style="text-align:center;padding:42px 24px;max-width:520px;margin:28px auto;">
+            <h3 style="margin-bottom:8px;">No App Areas Assigned</h3>
+            <p style="margin:0 0 18px;color:var(--text-secondary);">Your Google account is active, but no sections are currently set to View or Edit. Please contact your administrator.</p>
+            <button type="button" class="btn" id="noAccessSignOutBtn">Sign Out</button>
+          </div>
+        </div>
       </main>
     </div>
   </div>
@@ -1131,6 +1216,94 @@
           <button type="button" class="btn" id="inwardSyncCancelBtn">Cancel</button>
           <button type="button" class="btn btn-primary" id="inwardSyncCommitBtn">Add Selected to Master Inventory</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit User Access Modal -->
+  <div class="backdrop hidden" id="userAccessBackdrop" role="dialog" aria-modal="true" aria-labelledby="userAccessTitle">
+    <form class="modal-panel" id="userAccessForm" style="max-width:740px;max-height:92vh;display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div style="min-width:0;">
+          <h2 id="userAccessTitle">Add User Access</h2>
+          <p class="panel-subtitle">Choose a role preset or customize View / Edit / Hidden permissions per area.</p>
+        </div>
+        <button type="button" class="btn-icon" id="userAccessCloseBtn" aria-label="Close user access modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="banner banner-error hidden" id="uaErrorBox" role="alert"></div>
+        <div class="field-grid">
+          <div>
+            <label class="field-label" for="uaEmail">Google Email *</label>
+            <input type="email" id="uaEmail" class="field-input mono" placeholder="user@gmail.com" required />
+          </div>
+          <div>
+            <label class="field-label" for="uaName">Full Name *</label>
+            <input type="text" id="uaName" class="field-input" placeholder="Staff / Engineer Name" required />
+          </div>
+          <div>
+            <label class="field-label" for="uaRole">Role Preset</label>
+            <select id="uaRole" class="field-select">
+              <option value="Admin">Admin (Full Edit)</option>
+              <option value="Storekeeper">Storekeeper</option>
+              <option value="Service Engineer">Service Engineer</option>
+              <option value="Sales & Docs">Sales &amp; Docs</option>
+              <option value="Viewer">Viewer (Read-Only All)</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="uaActive">Account Status</label>
+            <select id="uaActive" class="field-select">
+              <option value="Yes">Yes (Active)</option>
+              <option value="No">No (Blocked / Inactive)</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <label class="field-label" for="uaNotes">Notes (optional)</label>
+            <input type="text" id="uaNotes" class="field-input" placeholder="e.g. Chennai store team, Field service..." />
+          </div>
+        </div>
+
+        <div class="ua-matrix-wrap">
+          <div class="ua-matrix-head">
+            <strong>Area Permissions Matrix</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="uaAllViewBtn" style="min-height:28px;padding:3px 10px;font-size:12px;">All View</button>
+              <button type="button" class="btn" id="uaAllEditBtn" style="min-height:28px;padding:3px 10px;font-size:12px;">All Edit</button>
+              <button type="button" class="btn" id="uaAllNoneBtn" style="min-height:28px;padding:3px 10px;font-size:12px;">Clear All</button>
+            </div>
+          </div>
+          <div class="ua-matrix-grid" id="uaMatrixGrid"></div>
+        </div>
+      </div>
+      <div class="panel-footer">
+        <span style="font-size:12px;color:var(--text-muted);" id="uaFooterHint">Updates Users &amp; Access Google Sheet live</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" id="uaCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="uaSaveBtn">Review &amp; Save</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Explicit Confirmation Dialog for User Access Changes -->
+  <div class="backdrop hidden" id="confirmAccessBackdrop" role="dialog" aria-modal="true" aria-labelledby="confirmAccessTitle">
+    <div class="modal-panel" style="max-width:460px;">
+      <div class="panel-header">
+        <h2 id="confirmAccessTitle">Confirm Access Change</h2>
+        <button type="button" class="btn-icon" id="confirmAccessCloseBtn" aria-label="Close confirmation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <p id="confirmAccessMessage" style="margin:0;font-size:13.5px;line-height:1.55;color:var(--text-secondary);"></p>
+      </div>
+      <div class="panel-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn" id="confirmAccessCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmAccessOkBtn">Confirm &amp; Update Sheet</button>
       </div>
     </div>
   </div>

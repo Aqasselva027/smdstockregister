@@ -17,7 +17,8 @@ const SHEET_CONFIG = {
   'Products Catalog':           { headerKey: 'Product ID', readOnly: false },
   'Product Groups':             { headerKey: 'Group ID',   readOnly: false },
   'Service Log':                { headerKey: 'Report No.', readOnly: false },
-  'Activity Log':               { headerKey: 'Event ID',   readOnly: false }
+  'Activity Log':               { headerKey: 'Event ID',   readOnly: false },
+  'Users & Access':             { headerKey: 'Email',      readOnly: false }
 };
 
 const AUTO_CREATE_HEADERS = {
@@ -48,8 +49,17 @@ const AUTO_CREATE_HEADERS = {
     'Item Name', 'Stock Code / S/N', 'Qty', 'UOM', 'From Location',
     'To Location / Site', 'Engineer / Party', 'Prev Stock', 'New Stock',
     'Performed By', 'Source', 'Remarks'
+  ],
+  'Users & Access': [
+    'Email', 'Full Name', 'Role', 'Active',
+    'Inward Register', 'Master Inventory', 'Outward Issue Log', 'AVL',
+    'Stock Summary & ROP', 'ISO Alerts', 'Gate Pass & Activity',
+    'GRN & Barcode', 'Documents Studio', 'Service Report', 'Users & Access',
+    'Last Login', 'Updated By', 'Notes'
   ]
 };
+
+const INITIAL_ADMIN_EMAIL = 'aqasteamchat@gmail.com';
 
 function out(o) {
   return ContentService
@@ -68,6 +78,7 @@ function onOpen() {
     .addItem('6. Process Incoming Bills (Gemini OCR → Inward)', 'processIncomingBillsMenu')
     .addSeparator()
     .addItem('Ensure "Bill File (PDF / Image)" Column', 'ensureBillFileColumnAction')
+    .addItem('Ensure "Users & Access" Permission Sheet', 'ensureUsersAccessSheetAction')
     .addItem('Install / Verify Auto Trigger', 'installAutomationTrigger')
     .addItem('Install Hourly Incoming Bill OCR Trigger', 'installBillIngestionTrigger')
     .addToUi();
@@ -102,15 +113,42 @@ function ensureAutoSheet(ss, sheetName) {
   const headers = AUTO_CREATE_HEADERS[sheetName];
   if (!headers) return null;
   let sh = ss.getSheetByName(sheetName);
+  let isFresh = false;
   if (!sh) {
     sh = ss.insertSheet(sheetName);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    isFresh = true;
   } else if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    isFresh = true;
+  }
+  if (sheetName === 'Users & Access' && (isFresh || sh.getLastRow() < 2)) {
+    const nowIso = new Date().toISOString();
+    const adminRow = [
+      INITIAL_ADMIN_EMAIL, 'Administrator', 'Admin', 'Yes',
+      'Edit', 'Edit', 'Edit', 'Edit',
+      'View', 'Edit', 'Edit',
+      'Edit', 'Edit', 'Edit', 'Edit',
+      '', 'System Seed', 'Initial Owner / Admin'
+    ];
+    sh.getRange(2, 1, 1, adminRow.length).setValues([adminRow]);
+    try {
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, headers.length).setBackground('#0b6e6e').setFontColor('#ffffff');
+    } catch (e) {}
+    try {
+      sh.getRange(2, 16).setNote('Updated automatically on sign-in (' + nowIso + ')');
+    } catch (e) {}
   }
   return sh;
+}
+
+function ensureUsersAccessSheetAction() {
+  const ss = SpreadsheetApp.getActive();
+  ensureAutoSheet(ss, 'Users & Access');
+  SpreadsheetApp.getUi().alert('Verified "Users & Access" sheet with initial Admin: ' + INITIAL_ADMIN_EMAIL);
 }
 
 function getSheetTable(ss, sheetName) {
@@ -815,6 +853,7 @@ function runFullTraceabilityAutomation() {
   const ss = SpreadsheetApp.getActive();
   try { ensureAutoSheet(ss, 'Activity Log'); } catch (e) {}
   try { ensureAutoSheet(ss, 'Product Groups'); } catch (e) {}
+  try { ensureAutoSheet(ss, 'Users & Access'); } catch (e) {}
   const grnRes = generateAllExistingGRNs();
   const promRes = promoteApprovedInwardToMaster();
   const barRes = syncBarcodesAndTabs();

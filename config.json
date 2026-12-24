@@ -17,7 +17,8 @@
     "Service Log": { "headerRow": 1 },
     "Document Log": { "headerRow": 2 },
     "Products Catalog": { "headerRow": 2 },
-    "Activity Log": { "headerRow": 1 }
+    "Activity Log": { "headerRow": 1 },
+    "Users & Access": { "headerRow": 1 }
   },
   "tabs": [
     {

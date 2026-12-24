@@ -1,15 +1,17 @@
-const CACHE_VERSION = 'smd-iso-v22';
+const CACHE_VERSION = 'smd-iso-v23';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css?v=17',
-  '/app.js?v=19',
+  '/styles.css?v=18',
+  '/app.js?v=20',
   '/config.json',
+  '/firebase-applet-config.json',
   '/manifest.json',
   '/documents.html',
   '/service-register.html',
   '/vercel.gs',
-  '/assets/css/documents.css?v=13',
+  '/assets/css/documents.css?v=14',
+  '/assets/js/auth-rbac.js?v=1',
   '/assets/js/pdf-export.js?v=1',
   '/assets/data/company.json',
   '/assets/data/products.json',

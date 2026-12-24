@@ -1,3 +1,4 @@
+import { extractBearerToken } from '../lib/auth-verify.js';
 import { proxyGasRequest } from '../lib/gas-proxy.js';
 
 export const config = {
@@ -20,7 +21,8 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const result = await proxyGasRequest(body);
+    const bearerToken = extractBearerToken(req.headers);
+    const result = await proxyGasRequest(body, bearerToken);
     return res.status(result.status).json(result.payload);
   } catch (err) {
     const msg = err && err.message ? err.message : 'Invalid request payload.';

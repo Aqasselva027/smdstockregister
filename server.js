@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { extractBearerToken, readFirebaseConfig, verifyFirebaseIdToken } from './lib/auth-verify.js';
 import { DRIVE_FOLDER_ID, extractBillFromPayload } from './lib/extract-bill.js';
 import { proxyGasRequest } from './lib/gas-proxy.js';
 
@@ -13,12 +14,25 @@ const PORT = Number(process.env.PORT) || 3000;
 app.use(express.json({ limit: '15mb' }));
 
 app.post('/api/extract-bill', async (req, res) => {
+  const fbCfg = readFirebaseConfig();
+  if (fbCfg && fbCfg.projectId) {
+    const token = extractBearerToken(req.headers);
+    if (!token) {
+      return res.status(401).json({ error: 'Sign in with Google to auto-read vendor bills.' });
+    }
+    try {
+      await verifyFirebaseIdToken(token);
+    } catch (err) {
+      return res.status(401).json({ error: err?.message || 'Invalid sign-in session.' });
+    }
+  }
   const result = await extractBillFromPayload(req.body);
   return res.status(result.status).json(result.payload);
 });
 
 app.post('/api/gas', async (req, res) => {
-  const result = await proxyGasRequest(req.body);
+  const bearerToken = extractBearerToken(req.headers);
+  const result = await proxyGasRequest(req.body, bearerToken);
   return res.status(result.status).json(result.payload);
 });
 
@@ -39,6 +53,7 @@ const STATIC_FILES = new Map([
   ['/styles.css', 'styles.css'],
   ['/app.js', 'app.js'],
   ['/config.json', 'config.json'],
+  ['/firebase-applet-config.json', 'firebase-applet-config.json'],
   ['/manifest.json', 'manifest.json'],
   ['/sw.js', 'sw.js'],
   ['/service-register.html', 'service-register.html'],
