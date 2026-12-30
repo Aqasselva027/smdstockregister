@@ -3,7 +3,9 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  getRedirectResult,
   signInWithPopup,
+  signInWithRedirect,
   signOut as fbSignOut,
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 
@@ -482,9 +484,90 @@ function googleButtonHtml(label = 'Sign in with Google', disabled = false) {
   `;
 }
 
-function renderSignedOutGate(notice = '', busy = false) {
+function safeCurrentUrl() {
+  try {
+    const u = new URL(window.location.href);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function canUsePopup() {
+  return typeof window.open === 'function';
+}
+
+function isEmbeddedFrame() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function isPopupUnavailableError(err) {
+  const code = err && err.code ? String(err.code) : '';
+  const msg = err && err.message ? String(err.message) : String(err || '');
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    code === 'auth/web-storage-unsupported' ||
+    /window\.open|open is not a function|popup.*not.*supported|popup.*blocked/i.test(msg)
+  );
+}
+
+function describeSignInError(err) {
+  const code = err && err.code ? String(err.code) : '';
+  const host = window.location.hostname || '';
+  if (code === 'auth/unauthorized-domain') {
+    return {
+      text: `This domain (${host}) is not authorized in Firebase Sign-In yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains (project: psyched-cab-455705-e7).`,
+      copyHost: host,
+      showOpenTab: false,
+      showRedirectBtn: false,
+    };
+  }
+  if (code === 'smd/open-in-browser') {
+    return {
+      text: 'This embedded window blocks Google Sign-In pop-ups. Open this page in your full browser tab (Chrome/Safari) to sign in.',
+      copyHost: '',
+      showOpenTab: true,
+      showRedirectBtn: true,
+    };
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return {
+      text: 'Sign-in window was closed before finishing. Please try again.',
+      copyHost: '',
+      showOpenTab: false,
+      showRedirectBtn: true,
+    };
+  }
+  if (isPopupUnavailableError(err)) {
+    return {
+      text: 'Pop-up sign-in is blocked or unavailable in this browser. Tap "Use Redirect Sign-In" or open this page in Chrome/Safari.',
+      copyHost: '',
+      showOpenTab: true,
+      showRedirectBtn: true,
+    };
+  }
+  return {
+    text: (err && err.message) || 'Could not complete Google Sign-In. Please try again.',
+    copyHost: '',
+    showOpenTab: false,
+    showRedirectBtn: false,
+  };
+}
+
+function renderSignedOutGate(notice = '', busy = false, options = null) {
   lockPageBehindGate();
   const el = getOrCreateGateEl();
+  const opts = options || {};
+  const openUrl = safeCurrentUrl();
+  const copyHost = opts.copyHost || '';
+  const showOpenTab = Boolean(opts.showOpenTab && openUrl);
+  const showRedirectBtn = Boolean(opts.showRedirectBtn);
+  const showHelpers = Boolean(copyHost || showOpenTab || showRedirectBtn);
   el.innerHTML = `
     <div class="smd-auth-card">
       <div class="smd-auth-logos">
@@ -503,23 +586,59 @@ function renderSignedOutGate(notice = '', busy = false) {
         <span><b>✓</b> GRN &amp; ISO Alerts</span>
         <span><b>✓</b> Role-based Edit / View</span>
       </div>
-      ${googleButtonHtml(busy ? 'Opening Google Sign-In…' : 'Sign in with Google', busy)}
+      ${googleButtonHtml(busy ? (opts.busyLabel || 'Opening Google Sign-In…') : 'Sign in with Google', busy)}
       ${notice ? `<div class="smd-auth-notice" role="alert">${esc(notice)}</div>` : ''}
+      ${showHelpers ? `
+        <div class="smd-auth-btn-row" style="margin-top:12px;">
+          ${copyHost ? `<button type="button" class="smd-auth-sec-btn primary" id="smdAuthCopyDomainBtn">Copy Domain</button>` : ''}
+          ${showOpenTab ? `<a href="${esc(openUrl)}" target="_blank" rel="noopener noreferrer" class="smd-auth-sec-btn primary" style="text-decoration:none;">Open in Browser</a>` : ''}
+          ${showRedirectBtn ? `<button type="button" class="smd-auth-sec-btn" id="smdAuthRedirectBtn">Use Redirect Sign-In</button>` : ''}
+        </div>
+      ` : ''}
       <p class="smd-auth-foot">Access is controlled by your administrator in the <strong>Users &amp; Access</strong> sheet.</p>
     </div>
   `;
   const btn = el.querySelector('#smdGsiBtn');
   if (btn) {
     btn.onclick = () => {
-      renderSignedOutGate('', true);
-      signInWithGoogle().catch((err) => {
-        const msg =
-          err && err.code === 'auth/popup-closed-by-user'
-            ? 'Sign-in window was closed before finishing. Please try again.'
-            : err && err.code === 'auth/popup-blocked'
-            ? 'Pop-up was blocked by your browser. Please allow pop-ups for this site and try again.'
-            : (err && err.message) || 'Could not complete Google Sign-In. Please try again.';
-        renderSignedOutGate(msg, false);
+      const redirectingFirst = !canUsePopup() && !isEmbeddedFrame();
+      renderSignedOutGate('', true, {
+        busyLabel: redirectingFirst ? 'Redirecting to Google Sign-In…' : 'Opening Google Sign-In…',
+      });
+      signInWithGoogle()
+        .then((res) => {
+          if (res && res.redirected) {
+            renderLoadingGate('Redirecting to Google Sign-In…');
+          }
+        })
+        .catch((err) => {
+          const info = describeSignInError(err);
+          renderSignedOutGate(info.text, false, info);
+        });
+    };
+  }
+  const copyBtn = el.querySelector('#smdAuthCopyDomainBtn');
+  if (copyBtn && copyHost) {
+    copyBtn.onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(copyHost);
+          copyBtn.textContent = 'Copied!';
+        } else {
+          copyBtn.textContent = copyHost;
+        }
+      } catch {
+        copyBtn.textContent = copyHost;
+      }
+    };
+  }
+  const redirBtn = el.querySelector('#smdAuthRedirectBtn');
+  if (redirBtn) {
+    redirBtn.onclick = () => {
+      renderLoadingGate('Redirecting to Google Sign-In…');
+      signInWithGoogleRedirect().catch((err) => {
+        const info = describeSignInError(err);
+        renderSignedOutGate(info.text, false, info);
       });
     };
   }
@@ -700,15 +819,44 @@ async function ensureFirebaseInitialized() {
   providerInstance.setCustomParameters({ prompt: 'select_account' });
 }
 
+async function signInWithGoogleRedirect() {
+  await ensureFirebaseInitialized();
+  isSigningIn = true;
+  await signInWithRedirect(authInstance, providerInstance);
+  return { redirected: true };
+}
+
 async function signInWithGoogle() {
   await ensureFirebaseInitialized();
   isSigningIn = true;
   try {
-    const result = await signInWithPopup(authInstance, providerInstance);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
-    currentUser = result.user;
-    return result.user;
+    if (!canUsePopup()) {
+      if (isEmbeddedFrame()) {
+        const e = new Error('Embedded frame blocks popup sign-in.');
+        e.code = 'smd/open-in-browser';
+        throw e;
+      }
+      await signInWithRedirect(authInstance, providerInstance);
+      return { redirected: true };
+    }
+    try {
+      const result = await signInWithPopup(authInstance, providerInstance);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
+      currentUser = result.user;
+      return result.user;
+    } catch (err) {
+      if (isPopupUnavailableError(err)) {
+        if (isEmbeddedFrame()) {
+          const e = new Error('Embedded frame blocks popup sign-in.');
+          e.code = 'smd/open-in-browser';
+          throw e;
+        }
+        await signInWithRedirect(authInstance, providerInstance);
+        return { redirected: true };
+      }
+      throw err;
+    }
   } finally {
     isSigningIn = false;
   }
@@ -786,6 +934,18 @@ function waitForAuthorizedUser() {
       return new Promise(() => {});
     }
 
+    let redirectNotice = null;
+    try {
+      const redirRes = await getRedirectResult(authInstance);
+      if (redirRes && redirRes.user) {
+        const credential = GoogleAuthProvider.credentialFromResult(redirRes);
+        cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
+        currentUser = redirRes.user;
+      }
+    } catch (err) {
+      redirectNotice = describeSignInError(err);
+    }
+
     return new Promise((resolve) => {
       let resolved = false;
       const resolveAuthorized = async (user) => {
@@ -817,13 +977,20 @@ function waitForAuthorizedUser() {
 
       onAuthStateChanged(authInstance, (user) => {
         if (user) {
+          redirectNotice = null;
           resolveAuthorized(user);
         } else {
           cachedAccessToken = null;
           currentUser = null;
           currentAccess = null;
           if (!isSigningIn) {
-            renderSignedOutGate('', false);
+            if (redirectNotice) {
+              const info = redirectNotice;
+              redirectNotice = null;
+              renderSignedOutGate(info.text, false, info);
+            } else {
+              renderSignedOutGate('', false);
+            }
           }
         }
       });
@@ -840,6 +1007,7 @@ window.SMDAuth = {
   ROLE_PRESETS,
   waitForAuthorizedUser,
   signInWithGoogle,
+  signInWithGoogleRedirect,
   signOut,
   getIdToken,
   getAccessToken,
