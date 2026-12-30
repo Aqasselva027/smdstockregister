@@ -2,6 +2,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import {
   getAuth,
   GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence,
   onAuthStateChanged,
   getRedirectResult,
   signInWithPopup,
@@ -494,7 +496,11 @@ function safeCurrentUrl() {
 }
 
 function canUsePopup() {
-  return typeof window.open === 'function';
+  try {
+    return typeof window.open === 'function';
+  } catch {
+    return false;
+  }
 }
 
 function isEmbeddedFrame() {
@@ -505,6 +511,27 @@ function isEmbeddedFrame() {
   }
 }
 
+function isMobileOrInAppBrowser() {
+  const ua = (navigator && navigator.userAgent) || '';
+  return /Android|iPhone|iPad|iPod|\bwv\b|WebView|FBAN|FBAV|Instagram|WhatsApp|LinkedInApp|Twitter|Line\/|MicroMessenger/i.test(ua);
+}
+
+const REDIR_FLAG_KEY = 'smd_redir_attempt';
+
+function setRedirectAttemptFlag() {
+  try { sessionStorage.setItem(REDIR_FLAG_KEY, '1'); } catch {}
+}
+
+function consumeRedirectAttemptFlag() {
+  try {
+    const val = sessionStorage.getItem(REDIR_FLAG_KEY);
+    if (val) sessionStorage.removeItem(REDIR_FLAG_KEY);
+    return val === '1';
+  } catch {
+    return false;
+  }
+}
+
 function isPopupUnavailableError(err) {
   const code = err && err.code ? String(err.code) : '';
   const msg = err && err.message ? String(err.message) : String(err || '');
@@ -512,7 +539,7 @@ function isPopupUnavailableError(err) {
     code === 'auth/popup-blocked' ||
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/web-storage-unsupported' ||
-    /window\.open|open is not a function|popup.*not.*supported|popup.*blocked/i.test(msg)
+    /window\.open|open is not a function|not a function|popup.*not.*supported|popup.*blocked/i.test(msg)
   );
 }
 
@@ -601,11 +628,12 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
   const btn = el.querySelector('#smdGsiBtn');
   if (btn) {
     btn.onclick = () => {
-      const redirectingFirst = !canUsePopup() && !isEmbeddedFrame();
+      // Trigger sign-in directly inside click gesture (no unnecessary await before popup)
+      const promise = signInWithGoogle();
       renderSignedOutGate('', true, {
-        busyLabel: redirectingFirst ? 'Redirecting to Google Sign-In…' : 'Opening Google Sign-In…',
+        busyLabel: canUsePopup() ? 'Opening Google Sign-In…' : 'Redirecting to Google Sign-In…',
       });
-      signInWithGoogle()
+      promise
         .then((res) => {
           if (res && res.redirected) {
             renderLoadingGate('Redirecting to Google Sign-In…');
@@ -814,52 +842,77 @@ async function ensureFirebaseInitialized() {
   const fbCfg = await loadFirebaseConfig();
   appInstance = initializeApp(fbCfg);
   authInstance = getAuth(appInstance);
+  try {
+    await setPersistence(authInstance, browserLocalPersistence);
+  } catch {
+    // Browser may restrict localStorage; Firebase keeps its fallback persistence
+  }
   providerInstance = new GoogleAuthProvider();
   OAUTH_SCOPES.forEach((scope) => providerInstance.addScope(scope));
   providerInstance.setCustomParameters({ prompt: 'select_account' });
 }
 
-async function signInWithGoogleRedirect() {
-  await ensureFirebaseInitialized();
-  isSigningIn = true;
-  await signInWithRedirect(authInstance, providerInstance);
-  return { redirected: true };
+function signInWithGoogleRedirect() {
+  const start = () => {
+    setRedirectAttemptFlag();
+    return signInWithRedirect(authInstance, providerInstance).then(() => ({ redirected: true }));
+  };
+  if (authInstance && providerInstance) {
+    isSigningIn = true;
+    return start().finally(() => { isSigningIn = false; });
+  }
+  return ensureFirebaseInitialized().then(() => {
+    isSigningIn = true;
+    return start().finally(() => { isSigningIn = false; });
+  });
 }
 
-async function signInWithGoogle() {
-  await ensureFirebaseInitialized();
-  isSigningIn = true;
-  try {
-    if (!canUsePopup()) {
-      if (isEmbeddedFrame()) {
-        const e = new Error('Embedded frame blocks popup sign-in.');
-        e.code = 'smd/open-in-browser';
-        throw e;
-      }
-      await signInWithRedirect(authInstance, providerInstance);
-      return { redirected: true };
-    }
-    try {
-      const result = await signInWithPopup(authInstance, providerInstance);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
-      currentUser = result.user;
-      return result.user;
-    } catch (err) {
+function signInWithGoogle() {
+  const run = () => {
+    isSigningIn = true;
+    const handlePopupFallback = (err) => {
       if (isPopupUnavailableError(err)) {
         if (isEmbeddedFrame()) {
           const e = new Error('Embedded frame blocks popup sign-in.');
           e.code = 'smd/open-in-browser';
           throw e;
         }
-        await signInWithRedirect(authInstance, providerInstance);
-        return { redirected: true };
+        setRedirectAttemptFlag();
+        return signInWithRedirect(authInstance, providerInstance).then(() => ({ redirected: true }));
       }
       throw err;
+    };
+
+    // Only skip popup when window.open truly isn't a function (avoids cross-domain redirect loops on Chrome/Safari)
+    if (!canUsePopup()) {
+      if (isEmbeddedFrame()) {
+        const e = new Error('Embedded frame blocks popup sign-in.');
+        e.code = 'smd/open-in-browser';
+        isSigningIn = false;
+        return Promise.reject(e);
+      }
+      setRedirectAttemptFlag();
+      return signInWithRedirect(authInstance, providerInstance)
+        .then(() => ({ redirected: true }))
+        .finally(() => { isSigningIn = false; });
     }
-  } finally {
-    isSigningIn = false;
+
+    return signInWithPopup(authInstance, providerInstance)
+      .then((result) => {
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
+        currentUser = result.user;
+        return result.user;
+      })
+      .catch(handlePopupFallback)
+      .finally(() => { isSigningIn = false; });
+  };
+
+  // Keep popup call synchronous inside the click gesture when Firebase is already ready
+  if (authInstance && providerInstance) {
+    return run();
   }
+  return ensureFirebaseInitialized().then(run);
 }
 
 async function signOut() {
@@ -934,16 +987,28 @@ function waitForAuthorizedUser() {
       return new Promise(() => {});
     }
 
+    const cameFromRedirect = consumeRedirectAttemptFlag();
     let redirectNotice = null;
+    let redirectUser = null;
     try {
       const redirRes = await getRedirectResult(authInstance);
       if (redirRes && redirRes.user) {
         const credential = GoogleAuthProvider.credentialFromResult(redirRes);
         cachedAccessToken = credential && credential.accessToken ? credential.accessToken : null;
         currentUser = redirRes.user;
+        redirectUser = redirRes.user;
       }
     } catch (err) {
       redirectNotice = describeSignInError(err);
+    }
+
+    if (!redirectUser && !redirectNotice && cameFromRedirect && !authInstance.currentUser) {
+      redirectNotice = {
+        text: 'Your browser did not keep the Google Sign-In session after redirecting back (common when third-party cookies are blocked). Tap "Sign in with Google" to use pop-up sign-in, or open this link directly in Chrome/Safari.',
+        copyHost: '',
+        showOpenTab: isEmbeddedFrame(),
+        showRedirectBtn: false,
+      };
     }
 
     return new Promise((resolve) => {
@@ -975,11 +1040,20 @@ function waitForAuthorizedUser() {
         }
       };
 
+      if (redirectUser) {
+        resolveAuthorized(redirectUser);
+      }
+
       onAuthStateChanged(authInstance, (user) => {
         if (user) {
           redirectNotice = null;
+          if (redirectUser && user.uid === redirectUser.uid) {
+            redirectUser = null;
+            return;
+          }
           resolveAuthorized(user);
         } else {
+          if (redirectUser) return;
           cachedAccessToken = null;
           currentUser = null;
           currentAccess = null;
@@ -1021,5 +1095,14 @@ window.SMDAuth = {
   normalizeLevel,
   makeEmptyPermissions,
 };
+
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event && event.reason;
+  if (isPopupUnavailableError(reason) && document.getElementById('smdAuthGate')) {
+    event.preventDefault();
+    const info = describeSignInError(reason);
+    renderSignedOutGate(info.text, false, info);
+  }
+});
 
 window.SMDAuthReady = waitForAuthorizedUser();

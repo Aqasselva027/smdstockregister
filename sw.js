@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'smd-iso-v25';
+const CACHE_VERSION = 'smd-iso-v27';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -11,7 +11,7 @@ const SHELL_ASSETS = [
   '/service-register.html',
   '/vercel.gs',
   '/assets/css/documents.css?v=14',
-  '/assets/js/auth-rbac.js?v=2',
+  '/assets/js/auth-rbac.js?v=4',
   '/assets/js/pdf-export.js?v=1',
   '/assets/data/company.json',
   '/assets/data/products.json',

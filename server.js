@@ -62,7 +62,13 @@ const STATIC_FILES = new Map([
   ['/code.gs', 'vercel.gs'],
 ]);
 
-app.use('/assets', express.static(path.join(__dirname, 'assets')));
+app.use('/assets', express.static(path.join(__dirname, 'assets'), {
+  setHeaders(res, filePath) {
+    if (/\.(js|css|json)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  },
+}));
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
