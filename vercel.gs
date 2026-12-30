@@ -109,6 +109,203 @@ function findTableStart(sh, headerKey) {
   return { row: 1, col: 1 };
 }
 
+const USERS_ACCESS_ROLES = ['Admin', 'Storekeeper', 'Service Engineer', 'Sales & Docs', 'Viewer', 'Custom'];
+
+function applyUsersAccessFormatting_(sh, headers, maxRow) {
+  const hdrs = Array.isArray(headers) && headers.length > 0 ? headers : AUTO_CREATE_HEADERS['Users & Access'];
+  const lastRow = Math.max(200, Number(maxRow) || sh.getLastRow() || 200);
+  try {
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, hdrs.length)
+      .setFontWeight('bold')
+      .setBackground('#0b6e6e')
+      .setFontColor('#ffffff');
+  } catch (e) {}
+
+  try {
+    const numRows = lastRow - 1;
+    const roleIdx = hdrs.indexOf('Role');
+    if (roleIdx >= 0) {
+      const roleRule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(USERS_ACCESS_ROLES, true)
+        .setAllowInvalid(true)
+        .build();
+      sh.getRange(2, roleIdx + 1, numRows, 1).setDataValidation(roleRule);
+    }
+
+    const activeIdx = hdrs.indexOf('Active');
+    if (activeIdx >= 0) {
+      const activeRule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(['Yes', 'No'], true)
+        .setAllowInvalid(false)
+        .build();
+      sh.getRange(2, activeIdx + 1, numRows, 1).setDataValidation(activeRule);
+    }
+
+    const roAreas = { 'Stock Summary & ROP': true };
+    const areaNames = [
+      'Inward Register', 'Master Inventory', 'Outward Issue Log', 'AVL',
+      'Stock Summary & ROP', 'ISO Alerts', 'Gate Pass & Activity',
+      'GRN & Barcode', 'Documents Studio', 'Service Report', 'Users & Access'
+    ];
+    const editRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(['Edit', 'View', 'None'], true)
+      .setAllowInvalid(false)
+      .build();
+    const viewRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList(['View', 'None'], true)
+      .setAllowInvalid(false)
+      .build();
+
+    areaNames.forEach(function (name) {
+      const idx = hdrs.indexOf(name);
+      if (idx >= 0) {
+        sh.getRange(2, idx + 1, numRows, 1).setDataValidation(roAreas[name] ? viewRule : editRule);
+      }
+    });
+  } catch (e) {}
+
+  try {
+    const widths = {
+      'Email': 230, 'Full Name': 165, 'Role': 140, 'Active': 76,
+      'Last Login': 155, 'Updated By': 220, 'Notes': 220
+    };
+    hdrs.forEach(function (h, i) {
+      sh.setColumnWidth(i + 1, widths[h] || 132);
+    });
+  } catch (e) {}
+}
+
+function normalizeUserPerm_(raw, area) {
+  const v = String(raw == null ? '' : raw).trim().toLowerCase();
+  if (v === 'edit' || v === 'write' || v === 'full' || v === 'rw') {
+    return area === 'Stock Summary & ROP' ? 'View' : 'Edit';
+  }
+  if (v === 'view' || v === 'read' || v === 'readonly' || v === 'ro') {
+    return 'View';
+  }
+  return 'None';
+}
+
+function upsertUserAccess_(ss, q) {
+  const sh = ensureAutoSheet(ss, 'Users & Access');
+  const start = findTableStart(sh, 'Email');
+  const h = start.row;
+  const c0 = start.col;
+  const numCols = Math.max(AUTO_CREATE_HEADERS['Users & Access'].length, sh.getLastColumn() - c0 + 1);
+  const headers = sh.getRange(h, c0, 1, numCols).getDisplayValues()[0]
+    .map(function (x) { return String(x || '').trim(); });
+  while (headers.length > 0 && !headers[headers.length - 1]) headers.pop();
+
+  const map = colIndexMap(headers);
+  const emailCol = map['Email'];
+  if (emailCol === undefined || emailCol < 0) {
+    throw 'Users & Access sheet is missing the "Email" header column.';
+  }
+
+  const userObj = (q && q.user && typeof q.user === 'object') ? q.user : null;
+  const rawValues = Array.isArray(q && q.values) ? q.values : null;
+
+  let email = '';
+  if (userObj && userObj.email) email = userObj.email;
+  else if (q && q.email) email = q.email;
+  else if (rawValues && rawValues[emailCol] != null) email = rawValues[emailCol];
+  email = String(email || '').trim().toLowerCase();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw 'Enter a valid Google email address.';
+  }
+
+  const isOwner = email === INITIAL_ADMIN_EMAIL.toLowerCase();
+  const lastR = sh.getLastRow();
+  let matchedRow = 0;
+  let existingRow = null;
+  if (lastR > h) {
+    const existingGrid = sh.getRange(h + 1, c0, lastR - h, headers.length).getDisplayValues();
+    for (let i = 0; i < existingGrid.length; i++) {
+      if (String(existingGrid[i][emailCol] || '').trim().toLowerCase() === email) {
+        matchedRow = h + 1 + i;
+        existingRow = existingGrid[i];
+        break;
+      }
+    }
+  }
+
+  const areaSet = {
+    'Inward Register': true, 'Master Inventory': true, 'Outward Issue Log': true,
+    'AVL': true, 'Stock Summary & ROP': true, 'ISO Alerts': true,
+    'Gate Pass & Activity': true, 'GRN & Barcode': true, 'Documents Studio': true,
+    'Service Report': true, 'Users & Access': true
+  };
+
+  const outRow = headers.map(function (hdr, idx) {
+    if (hdr === 'Email') return email;
+    if (hdr === 'Full Name') {
+      if (userObj && userObj.fullName !== undefined) return String(userObj.fullName || '').trim();
+      if (rawValues && rawValues[idx] !== undefined) return String(rawValues[idx] || '').trim();
+      return existingRow ? existingRow[idx] : '';
+    }
+    if (hdr === 'Role') {
+      const r = userObj && userObj.role !== undefined
+        ? String(userObj.role || '').trim()
+        : (rawValues && rawValues[idx] !== undefined ? String(rawValues[idx] || '').trim() : (existingRow ? existingRow[idx] : 'Custom'));
+      return r || 'Custom';
+    }
+    if (hdr === 'Active') {
+      if (isOwner) return 'Yes';
+      let aRaw = '';
+      if (userObj && userObj.active !== undefined) {
+        return userObj.active === true || /^yes|true|1|active$/i.test(String(userObj.active).trim()) ? 'Yes' : 'No';
+      }
+      if (rawValues && rawValues[idx] !== undefined) aRaw = String(rawValues[idx] || '').trim();
+      else if (existingRow) aRaw = String(existingRow[idx] || 'Yes').trim();
+      return /^no|false|0|blocked|inactive$/i.test(aRaw) ? 'No' : 'Yes';
+    }
+    if (hdr === 'Last Login') {
+      if (userObj && userObj.lastLogin) return String(userObj.lastLogin);
+      if (rawValues && rawValues[idx]) return String(rawValues[idx]);
+      return existingRow ? existingRow[idx] : '';
+    }
+    if (hdr === 'Updated By') {
+      if (userObj && userObj.updatedBy) return String(userObj.updatedBy).trim();
+      if (rawValues && rawValues[idx] !== undefined) return String(rawValues[idx] || '').trim();
+      return 'Admin (' + new Date().toISOString().slice(0, 10) + ')';
+    }
+    if (hdr === 'Notes') {
+      if (userObj && userObj.notes !== undefined) return String(userObj.notes || '').trim();
+      if (rawValues && rawValues[idx] !== undefined) return String(rawValues[idx] || '').trim();
+      return existingRow ? existingRow[idx] : '';
+    }
+    if (areaSet[hdr]) {
+      if (isOwner && hdr === 'Users & Access') return 'Edit';
+      if (userObj && userObj.permissions && userObj.permissions[hdr] !== undefined) {
+        return normalizeUserPerm_(userObj.permissions[hdr], hdr);
+      }
+      if (rawValues && rawValues[idx] !== undefined) {
+        return normalizeUserPerm_(rawValues[idx], hdr);
+      }
+      return existingRow ? normalizeUserPerm_(existingRow[idx], hdr) : 'None';
+    }
+    if (rawValues && rawValues[idx] !== undefined) return rawValues[idx];
+    return existingRow ? existingRow[idx] : '';
+  });
+
+  const targetRow = matchedRow || (lastR + 1);
+  sh.getRange(targetRow, c0, 1, outRow.length).setValues([outRow]);
+  if (targetRow > 200) {
+    applyUsersAccessFormatting_(sh, headers, targetRow + 20);
+  }
+  return {
+    ok: true,
+    mode: matchedRow ? 'updated' : 'added',
+    row: targetRow,
+    email: email,
+    sheet: 'Users & Access',
+    spreadsheetId: ss.getId(),
+    spreadsheetName: ss.getName()
+  };
+}
+
 function ensureAutoSheet(ss, sheetName) {
   const headers = AUTO_CREATE_HEADERS[sheetName];
   if (!headers) return null;
@@ -124,31 +321,33 @@ function ensureAutoSheet(ss, sheetName) {
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
     isFresh = true;
   }
-  if (sheetName === 'Users & Access' && (isFresh || sh.getLastRow() < 2)) {
-    const nowIso = new Date().toISOString();
-    const adminRow = [
-      INITIAL_ADMIN_EMAIL, 'Administrator', 'Admin', 'Yes',
-      'Edit', 'Edit', 'Edit', 'Edit',
-      'View', 'Edit', 'Edit',
-      'Edit', 'Edit', 'Edit', 'Edit',
-      '', 'System Seed', 'Initial Owner / Admin'
-    ];
-    sh.getRange(2, 1, 1, adminRow.length).setValues([adminRow]);
-    try {
-      sh.setFrozenRows(1);
-      sh.getRange(1, 1, 1, headers.length).setBackground('#0b6e6e').setFontColor('#ffffff');
-    } catch (e) {}
-    try {
-      sh.getRange(2, 16).setNote('Updated automatically on sign-in (' + nowIso + ')');
-    } catch (e) {}
+  if (sheetName === 'Users & Access') {
+    if (isFresh || sh.getLastRow() < 2) {
+      const nowIso = new Date().toISOString();
+      const adminRow = [
+        INITIAL_ADMIN_EMAIL, 'Administrator', 'Admin', 'Yes',
+        'Edit', 'Edit', 'Edit', 'Edit',
+        'View', 'Edit', 'Edit',
+        'Edit', 'Edit', 'Edit', 'Edit',
+        '', 'System Seed', 'Initial Owner / Admin'
+      ];
+      sh.getRange(2, 1, 1, adminRow.length).setValues([adminRow]);
+      try {
+        sh.getRange(2, 16).setNote('Updated automatically on sign-in (' + nowIso + ')');
+      } catch (e) {}
+    }
+    if (isFresh) {
+      applyUsersAccessFormatting_(sh, headers, Math.max(200, sh.getLastRow() + 50));
+    }
   }
   return sh;
 }
 
 function ensureUsersAccessSheetAction() {
   const ss = SpreadsheetApp.getActive();
-  ensureAutoSheet(ss, 'Users & Access');
-  SpreadsheetApp.getUi().alert('Verified "Users & Access" sheet with initial Admin: ' + INITIAL_ADMIN_EMAIL);
+  const sh = ensureAutoSheet(ss, 'Users & Access');
+  applyUsersAccessFormatting_(sh, AUTO_CREATE_HEADERS['Users & Access'], Math.max(200, sh.getLastRow() + 50));
+  SpreadsheetApp.getUi().alert('Verified "Users & Access" sheet with dropdown validations and initial Admin: ' + INITIAL_ADMIN_EMAIL);
 }
 
 function getSheetTable(ss, sheetName) {
@@ -1341,6 +1540,9 @@ function doGet(e) {
     const p = (e && e.parameter) ? e.parameter : {};
     const ss = SpreadsheetApp.getActive();
     if (p.action === 'list' && p.sheet) {
+      if (String(p.sheet).trim() === 'Users & Access') {
+        return out({ error: 'Use authenticated portal POST to read Users & Access.' });
+      }
       const tbl = getSheetTable(ss, p.sheet);
       const n = tbl.sh.getLastRow() - tbl.headerRow + 1;
       const numCols = Math.max(1, tbl.sh.getLastColumn() - tbl.colStart + 1);
@@ -1353,6 +1555,7 @@ function doGet(e) {
       spreadsheetId: ss.getId(),
       spreadsheetName: ss.getName(),
       billFolderId: BILL_FOLDER_ID,
+      usersAccessReady: Boolean(ss.getSheetByName('Users & Access')),
       sheets: Object.keys(SHEET_CONFIG)
     });
   } catch (err) {
@@ -1371,8 +1574,37 @@ function doPost(e) {
         spreadsheetId: ss.getId(),
         spreadsheetName: ss.getName(),
         billFolderId: BILL_FOLDER_ID,
+        usersAccessReady: Boolean(ss.getSheetByName('Users & Access')),
         sheets: Object.keys(SHEET_CONFIG)
       });
+    }
+    if (q.action === 'ensureUsersAccessSheet') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      const uLock = LockService.getScriptLock();
+      if (!uLock.tryLock(10000)) throw 'Sheet is busy with another update. Please retry.';
+      try {
+        const uSh = ensureAutoSheet(ss, 'Users & Access');
+        applyUsersAccessFormatting_(uSh, AUTO_CREATE_HEADERS['Users & Access'], Math.max(200, uSh.getLastRow() + 50));
+        return out({
+          ok: true,
+          sheet: 'Users & Access',
+          spreadsheetId: ss.getId(),
+          spreadsheetName: ss.getName(),
+          rows: Math.max(0, uSh.getLastRow() - 1)
+        });
+      } finally {
+        uLock.releaseLock();
+      }
+    }
+    if (q.action === 'upsertUserAccess') {
+      if (q.passcode !== PASSCODE) throw 'Wrong passcode';
+      const uLock = LockService.getScriptLock();
+      if (!uLock.tryLock(10000)) throw 'Sheet is busy with another update. Please retry.';
+      try {
+        return out(upsertUserAccess_(ss, q));
+      } finally {
+        uLock.releaseLock();
+      }
     }
     if (q.action === 'autoGrn') {
       if (q.passcode !== PASSCODE) throw 'Wrong passcode';
@@ -1412,7 +1644,13 @@ function doPost(e) {
 
     let sh = ss.getSheetByName(q.sheet);
     if (!sh && AUTO_CREATE_HEADERS[q.sheet]) {
-      sh = ensureAutoSheet(ss, q.sheet);
+      const autoLock = LockService.getScriptLock();
+      if (!autoLock.tryLock(10000)) throw 'Sheet is busy initializing. Please retry.';
+      try {
+        sh = ensureAutoSheet(ss, q.sheet);
+      } finally {
+        autoLock.releaseLock();
+      }
     }
     if (!sh) throw 'Sheet tab not found: ' + q.sheet;
 
@@ -1439,6 +1677,15 @@ function doPost(e) {
         const rowNum = Number(q.row);
         if (!rowNum || rowNum <= h) throw 'Bad row';
         if (!Array.isArray(v) || v.length === 0) throw 'Invalid values';
+        if (q.sheet === 'Users & Access') {
+          const uaHdrs = sh.getRange(h, c0, 1, numCols).getDisplayValues()[0].map(function (x) { return String(x || '').trim(); });
+          const uaMap = colIndexMap(uaHdrs);
+          const rowEmail = String((uaMap['Email'] >= 0 ? v[uaMap['Email']] : '') || '').trim().toLowerCase();
+          if (rowEmail === INITIAL_ADMIN_EMAIL.toLowerCase()) {
+            if (uaMap['Active'] >= 0) v[uaMap['Active']] = 'Yes';
+            if (uaMap['Users & Access'] >= 0) v[uaMap['Users & Access']] = 'Edit';
+          }
+        }
         sh.getRange(rowNum, c0, 1, v.length).setValues([v]);
         return out({ ok: true, row: rowNum });
       }

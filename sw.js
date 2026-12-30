@@ -1,9 +1,9 @@
-const CACHE_VERSION = 'smd-iso-v23';
+const CACHE_VERSION = 'smd-iso-v24';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css?v=18',
-  '/app.js?v=20',
+  '/app.js?v=21',
   '/config.json',
   '/firebase-applet-config.json',
   '/manifest.json',

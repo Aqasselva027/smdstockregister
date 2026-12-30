@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="/styles.css?v=18" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script type="module" src="/assets/js/auth-rbac.js?v=1"></script>
-  <script src="/app.js?v=20" defer></script>
+  <script src="/app.js?v=21" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -724,10 +724,14 @@
         <!-- Users & Access Control (RBAC) View -->
         <div id="usersView" class="trace-shell hidden">
           <div class="view-header">
-            <p class="view-desc">
-              Control Google account sign-in and assign <strong>Edit</strong>, <strong>View</strong>, or <strong>Hidden</strong> access for each register and studio tool. Stored live in the <strong>Users &amp; Access</strong> Google Sheet tab.
-            </p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div>
+              <p class="view-desc" style="margin-bottom:8px;">
+                Control Google account sign-in and assign <strong>Edit</strong>, <strong>View</strong>, or <strong>Hidden</strong> access for each register and studio tool. Stored live in the <strong>Users &amp; Access</strong> Google Sheet tab.
+              </p>
+              <span id="usersSheetStatusPill" class="ua-chip ua-chip-none">Checking Google Sheet connection…</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
+              <a href="https://docs.google.com/spreadsheets/d/1WVATA7eO0AvvEqr5P_-SXI9NkQEGJ3jG-5OZ3W9AodY/edit" target="_blank" rel="noopener noreferrer" class="btn">Open Sheet</a>
               <button type="button" class="btn" id="usersReloadBtn">Reload Sheet</button>
               <button type="button" class="btn" id="usersExportCsvBtn">Export CSV</button>
               <button type="button" class="btn btn-primary" id="usersAddBtn">+ Add User</button>
@@ -741,12 +745,17 @@
             </div>
           </div>
 
-          <div class="banner banner-ok hidden" id="usersSheetNotice" role="status" style="background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn);">
-            <div class="banner-left">
+          <div class="banner banner-ok hidden" id="usersSheetNotice" role="status" style="background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn);flex-wrap:wrap;gap:10px;">
+            <div class="banner-left" style="flex:1 1 320px;">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span id="usersSheetNoticeText">Update <code>vercel.gs</code> in Apps Script and deploy a New version to activate the live <strong>Users &amp; Access</strong> tab.</span>
+              <span id="usersSheetNoticeText">Update <code>vercel.gs</code> in Apps Script (keep your real <code>PASSCODE</code>) and deploy a <strong>New version</strong> to connect the live <strong>Users &amp; Access</strong> tab.</span>
             </div>
-            <a href="/vercel.gs" download="vercel.gs" class="btn">Download vercel.gs</a>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="usersCopyGsBtn">Copy vercel.gs</button>
+              <a href="/vercel.gs" download="vercel.gs" class="btn">Download vercel.gs</a>
+              <a href="https://docs.google.com/spreadsheets/d/1WVATA7eO0AvvEqr5P_-SXI9NkQEGJ3jG-5OZ3W9AodY/edit" target="_blank" rel="noopener noreferrer" class="btn">Open Sheet</a>
+              <button type="button" class="btn btn-primary" id="usersTestConnBtn">Test Connection</button>
+            </div>
           </div>
 
           <section class="kpi-strip" id="usersKpiStrip" aria-label="User access summary"></section>

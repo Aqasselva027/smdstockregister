@@ -7622,6 +7622,8 @@
 
     // Users & Access Admin events
     if ($('usersReloadBtn')) $('usersReloadBtn').onclick = () => loadUsersAccessSheet(true);
+    if ($('usersTestConnBtn')) $('usersTestConnBtn').onclick = () => loadUsersAccessSheet(true);
+    if ($('usersCopyGsBtn')) $('usersCopyGsBtn').onclick = copyVercelGsToClipboard;
     if ($('usersAddBtn')) $('usersAddBtn').onclick = () => openUserAccessModal(null);
     if ($('usersExportCsvBtn')) $('usersExportCsvBtn').onclick = exportUsersAccessCsv;
     if ($('usersSearchInput')) {
@@ -8542,10 +8544,53 @@
     }
   }
 
+  async function copyVercelGsToClipboard() {
+    const btn = $('usersCopyGsBtn');
+    try {
+      if (btn) btn.disabled = true;
+      const res = await fetch('/vercel.gs', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Could not load vercel.gs (' + res.status + ').');
+      const code = await res.text();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+        showToast('Copied vercel.gs to clipboard. Paste into Extensions → Apps Script.');
+      } else {
+        showToast('Clipboard blocked — click "Download vercel.gs" instead.');
+      }
+    } catch (err) {
+      showToast('Copy failed: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function renderUsersView() {
     if (!$('usersTableWrap')) return;
     const canEditUsers = canEditArea('Users & Access');
-    if ($('usersAddBtn')) $('usersAddBtn').classList.toggle('hidden', !canEditUsers);
+    const addBtn = $('usersAddBtn');
+    if (addBtn) {
+      addBtn.classList.toggle('hidden', !canEditUsers);
+      addBtn.disabled = Boolean(state.users.sheetMissing || state.users.loading);
+      addBtn.title = state.users.sheetMissing
+        ? 'Deploy updated vercel.gs in Apps Script first to enable live user updates'
+        : '';
+    }
+    const pill = $('usersSheetStatusPill');
+    if (pill) {
+      if (state.users.loading) {
+        pill.className = 'ua-chip ua-chip-none';
+        pill.textContent = 'Checking Google Sheet connection…';
+      } else if (state.users.sheetMissing) {
+        pill.className = 'ua-chip ua-chip-blocked';
+        pill.textContent = 'Apps Script Update Needed — "Users & Access" tab not live yet';
+      } else if (state.users.error) {
+        pill.className = 'ua-chip ua-chip-blocked';
+        pill.textContent = 'Sheet Connection Error';
+      } else {
+        pill.className = 'ua-chip ua-chip-edit';
+        pill.textContent = 'Live: Stock Register → Users & Access';
+      }
+    }
     if ($('usersSheetNotice')) $('usersSheetNotice').classList.toggle('hidden', !state.users.sheetMissing);
     if ($('usersErrorBanner')) {
       $('usersErrorBanner').classList.toggle('hidden', !state.users.error);
@@ -8580,7 +8625,17 @@
       return;
     }
     if (state.users.sheetMissing) {
-      wrap.innerHTML = '<div style="padding:36px 20px;text-align:center;color:var(--text-secondary);"><strong>Users &amp; Access tab is not yet active in Google Apps Script.</strong><br/><span style="font-size:13px;color:var(--text-muted);">Download the updated <code>vercel.gs</code> above, paste it into Extensions &rarr; Apps Script, deploy a <em>New version</em>, and click Reload Sheet.</span></div>';
+      wrap.innerHTML =
+        '<div style="padding:32px 24px;max-width:680px;margin:0 auto;color:var(--text-secondary);">' +
+        '<h3 style="margin:0 0 8px;color:var(--text-primary);font-size:15px;">Connect "Users &amp; Access" to Google Sheets</h3>' +
+        '<p style="margin:0 0 14px;font-size:13px;color:var(--text-muted);">The live Apps Script deployment does not have the <strong>Users &amp; Access</strong> tab yet. Complete these 3 steps once:</p>' +
+        '<ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.7;">' +
+        '<li>Click <strong>Copy vercel.gs</strong> (or <strong>Download vercel.gs</strong>) in the amber banner above.</li>' +
+        '<li>Click <strong>Open Sheet</strong> &rarr; <strong>Extensions &rarr; Apps Script</strong>, replace the script code while <strong>keeping your real <code>PASSCODE</code></strong> on line 5, and save.</li>' +
+        '<li>Click <strong>Deploy &rarr; Manage deployments &rarr; Edit &rarr; Version: New version &rarr; Deploy</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>), then click <strong>Test Connection</strong>.</li>' +
+        '</ol>' +
+        '<p style="margin:14px 0 0;font-size:12px;color:var(--text-muted);">Once deployed, the <strong>Users &amp; Access</strong> tab is auto-created with Role / Active / Edit-View-Hidden dropdowns and initial Admin <code>aqasteamchat@gmail.com</code>.</p>' +
+        '</div>';
       return;
     }
 
@@ -8885,10 +8940,35 @@
       $('uaSaveBtn').disabled = true;
       $('uaSaveBtn').textContent = 'Saving…';
       try {
-        if (editing) {
-          await postGas({ action: 'update', sheet: 'Users & Access', row: editing.sheetRow, values, passcode: codeToUse });
-        } else {
-          await postGas({ action: 'append', sheet: 'Users & Access', values, passcode: codeToUse });
+        const userPayload = {
+          email,
+          fullName,
+          role,
+          active,
+          permissions: perms,
+          lastLogin: editing ? editing.lastLogin : '',
+          updatedBy: currentAdminEmail + ' (' + new Date().toISOString().slice(0, 10) + ')',
+          notes
+        };
+        try {
+          await postGas({
+            action: 'upsertUserAccess',
+            sheet: 'Users & Access',
+            user: userPayload,
+            values,
+            passcode: codeToUse
+          });
+        } catch (upsertErr) {
+          const uMsg = upsertErr instanceof Error ? upsertErr.message : String(upsertErr);
+          if (/unknown action/i.test(uMsg)) {
+            if (editing) {
+              await postGas({ action: 'update', sheet: 'Users & Access', row: editing.sheetRow, values, passcode: codeToUse });
+            } else {
+              await postGas({ action: 'append', sheet: 'Users & Access', values, passcode: codeToUse });
+            }
+          } else {
+            throw upsertErr;
+          }
         }
         state.passcode = codeToUse;
         try { sessionStorage.setItem('pc', codeToUse); } catch {}
@@ -8938,7 +9018,32 @@
 
     const exec = async (codeToUse) => {
       try {
-        await postGas({ action: 'update', sheet: 'Users & Access', row: userRow.sheetRow, values, passcode: codeToUse });
+        const userPayload = {
+          email: userRow.email,
+          fullName: userRow.fullName,
+          role: userRow.role,
+          active: nextActive,
+          permissions: userRow.permissions,
+          lastLogin: userRow.lastLogin || '',
+          updatedBy: currentAdminEmail + ' (' + new Date().toISOString().slice(0, 10) + ')',
+          notes: userRow.notes || ''
+        };
+        try {
+          await postGas({
+            action: 'upsertUserAccess',
+            sheet: 'Users & Access',
+            user: userPayload,
+            values,
+            passcode: codeToUse
+          });
+        } catch (upsertErr) {
+          const uMsg = upsertErr instanceof Error ? upsertErr.message : String(upsertErr);
+          if (/unknown action/i.test(uMsg)) {
+            await postGas({ action: 'update', sheet: 'Users & Access', row: userRow.sheetRow, values, passcode: codeToUse });
+          } else {
+            throw upsertErr;
+          }
+        }
         state.passcode = codeToUse;
         try { sessionStorage.setItem('pc', codeToUse); } catch {}
         updatePasscodeUi();
