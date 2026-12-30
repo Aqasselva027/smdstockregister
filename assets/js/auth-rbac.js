@@ -6,6 +6,7 @@ import {
   setPersistence,
   onAuthStateChanged,
   getRedirectResult,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut as fbSignOut,
@@ -551,14 +552,16 @@ function describeSignInError(err) {
       text: `This domain (${host}) is not authorized in Firebase Sign-In yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains (project: psyched-cab-455705-e7).`,
       copyHost: host,
       showOpenTab: false,
+      showCopyLink: false,
       showRedirectBtn: false,
     };
   }
   if (code === 'smd/open-in-browser') {
     return {
-      text: 'This embedded window blocks Google Sign-In pop-ups. Open this page in your full browser tab (Chrome/Safari) to sign in.',
+      text: 'This window blocks Google Sign-In pop-ups. Use the Google button below, open this link in Chrome/Safari, or copy the link.',
       copyHost: '',
       showOpenTab: true,
+      showCopyLink: true,
       showRedirectBtn: true,
     };
   }
@@ -567,14 +570,16 @@ function describeSignInError(err) {
       text: 'Sign-in window was closed before finishing. Please try again.',
       copyHost: '',
       showOpenTab: false,
-      showRedirectBtn: true,
+      showCopyLink: false,
+      showRedirectBtn: false,
     };
   }
   if (isPopupUnavailableError(err)) {
     return {
-      text: 'Pop-up sign-in is blocked or unavailable in this browser. Tap "Use Redirect Sign-In" or open this page in Chrome/Safari.',
+      text: 'Pop-up sign-in is blocked or unavailable in this browser. Open this link directly in Chrome or Safari (or allow pop-ups / third-party cookies for firebaseapp.com).',
       copyHost: '',
       showOpenTab: true,
+      showCopyLink: true,
       showRedirectBtn: true,
     };
   }
@@ -582,8 +587,70 @@ function describeSignInError(err) {
     text: (err && err.message) || 'Could not complete Google Sign-In. Please try again.',
     copyHost: '',
     showOpenTab: false,
+    showCopyLink: false,
     showRedirectBtn: false,
   };
+}
+
+let gisLoadPromise = null;
+
+function loadGisScript() {
+  if (window.google && window.google.accounts && window.google.accounts.id) {
+    return Promise.resolve(true);
+  }
+  if (gisLoadPromise) return gisLoadPromise;
+  gisLoadPromise = new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve(Boolean(window.google && window.google.accounts && window.google.accounts.id));
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return gisLoadPromise;
+}
+
+async function mountGisButtonIfAvailable(container) {
+  if (!container) return;
+  try {
+    await ensureFirebaseInitialized();
+    const clientId = configCache && configCache.oAuthClientId ? String(configCache.oAuthClientId).trim() : '';
+    if (!clientId) return;
+    const ok = await loadGisScript();
+    if (!ok || !container.isConnected) return;
+
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      use_fedcm_for_prompt: true,
+      auto_select: false,
+      callback: async (response) => {
+        if (!response || !response.credential) return;
+        isSigningIn = true;
+        renderLoadingGate('Completing Google sign-in…');
+        try {
+          const cred = GoogleAuthProvider.credential(response.credential);
+          const result = await signInWithCredential(authInstance, cred);
+          currentUser = result.user;
+        } catch (err) {
+          const info = describeSignInError(err);
+          renderSignedOutGate(info.text, false, info);
+        } finally {
+          isSigningIn = false;
+        }
+      },
+    });
+    container.textContent = '';
+    window.google.accounts.id.renderButton(container, {
+      theme: 'outline',
+      size: 'large',
+      shape: 'pill',
+      text: 'continue_with',
+      width: 280,
+    });
+  } catch {
+    // Keep standard sign-in button silently if GIS is unavailable or blocked
+  }
 }
 
 function renderSignedOutGate(notice = '', busy = false, options = null) {
@@ -593,8 +660,9 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
   const openUrl = safeCurrentUrl();
   const copyHost = opts.copyHost || '';
   const showOpenTab = Boolean(opts.showOpenTab && openUrl);
+  const showCopyLink = Boolean(opts.showCopyLink && openUrl);
   const showRedirectBtn = Boolean(opts.showRedirectBtn);
-  const showHelpers = Boolean(copyHost || showOpenTab || showRedirectBtn);
+  const showHelpers = Boolean(copyHost || showOpenTab || showCopyLink || showRedirectBtn);
   el.innerHTML = `
     <div class="smd-auth-card">
       <div class="smd-auth-logos">
@@ -614,12 +682,14 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
         <span><b>✓</b> Role-based Edit / View</span>
       </div>
       ${googleButtonHtml(busy ? (opts.busyLabel || 'Opening Google Sign-In…') : 'Sign in with Google', busy)}
+      <div id="smdGisFallback" style="display:flex;justify-content:center;margin-top:12px;"></div>
       ${notice ? `<div class="smd-auth-notice" role="alert">${esc(notice)}</div>` : ''}
       ${showHelpers ? `
         <div class="smd-auth-btn-row" style="margin-top:12px;">
           ${copyHost ? `<button type="button" class="smd-auth-sec-btn primary" id="smdAuthCopyDomainBtn">Copy Domain</button>` : ''}
           ${showOpenTab ? `<a href="${esc(openUrl)}" target="_blank" rel="noopener noreferrer" class="smd-auth-sec-btn primary" style="text-decoration:none;">Open in Browser</a>` : ''}
-          ${showRedirectBtn ? `<button type="button" class="smd-auth-sec-btn" id="smdAuthRedirectBtn">Use Redirect Sign-In</button>` : ''}
+          ${showCopyLink ? `<button type="button" class="smd-auth-sec-btn" id="smdAuthCopyLinkBtn">Copy Link</button>` : ''}
+          ${showRedirectBtn ? `<button type="button" class="smd-auth-sec-btn" id="smdAuthRedirectBtn">Try Redirect</button>` : ''}
         </div>
       ` : ''}
       <p class="smd-auth-foot">Access is controlled by your administrator in the <strong>Users &amp; Access</strong> sheet.</p>
@@ -631,7 +701,7 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
       // Trigger sign-in directly inside click gesture (no unnecessary await before popup)
       const promise = signInWithGoogle();
       renderSignedOutGate('', true, {
-        busyLabel: canUsePopup() ? 'Opening Google Sign-In…' : 'Redirecting to Google Sign-In…',
+        busyLabel: canUsePopup() ? 'Opening Google Sign-In…' : 'Checking sign-in options…',
       });
       promise
         .then((res) => {
@@ -645,6 +715,10 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
         });
     };
   }
+  const gisBox = el.querySelector('#smdGisFallback');
+  if (gisBox && !busy && (!canUsePopup() || opts.showCopyLink || opts.showOpenTab)) {
+    mountGisButtonIfAvailable(gisBox);
+  }
   const copyBtn = el.querySelector('#smdAuthCopyDomainBtn');
   if (copyBtn && copyHost) {
     copyBtn.onclick = async () => {
@@ -657,6 +731,21 @@ function renderSignedOutGate(notice = '', busy = false, options = null) {
         }
       } catch {
         copyBtn.textContent = copyHost;
+      }
+    };
+  }
+  const copyLinkBtn = el.querySelector('#smdAuthCopyLinkBtn');
+  if (copyLinkBtn && openUrl) {
+    copyLinkBtn.onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(openUrl);
+          copyLinkBtn.textContent = 'Link Copied!';
+        } else {
+          copyLinkBtn.textContent = 'Copy URL bar';
+        }
+      } catch {
+        copyLinkBtn.textContent = 'Copy URL bar';
       }
     };
   }
@@ -871,30 +960,21 @@ function signInWithGoogle() {
   const run = () => {
     isSigningIn = true;
     const handlePopupFallback = (err) => {
-      if (isPopupUnavailableError(err)) {
-        if (isEmbeddedFrame()) {
-          const e = new Error('Embedded frame blocks popup sign-in.');
-          e.code = 'smd/open-in-browser';
-          throw e;
-        }
-        setRedirectAttemptFlag();
-        return signInWithRedirect(authInstance, providerInstance).then(() => ({ redirected: true }));
+      // Do NOT auto-redirect because modern browsers drop cross-domain firebaseapp.com redirect cookies.
+      // Let describeSignInError present the zero-popup GIS button, Open in Browser, Copy Link, and optional Redirect.
+      if (isPopupUnavailableError(err) && isEmbeddedFrame()) {
+        const e = new Error('Embedded frame blocks popup sign-in.');
+        e.code = 'smd/open-in-browser';
+        throw e;
       }
       throw err;
     };
 
-    // Only skip popup when window.open truly isn't a function (avoids cross-domain redirect loops on Chrome/Safari)
     if (!canUsePopup()) {
-      if (isEmbeddedFrame()) {
-        const e = new Error('Embedded frame blocks popup sign-in.');
-        e.code = 'smd/open-in-browser';
-        isSigningIn = false;
-        return Promise.reject(e);
-      }
-      setRedirectAttemptFlag();
-      return signInWithRedirect(authInstance, providerInstance)
-        .then(() => ({ redirected: true }))
-        .finally(() => { isSigningIn = false; });
+      const e = new Error('Popup sign-in is unavailable (window.open is not a function).');
+      e.code = isEmbeddedFrame() ? 'smd/open-in-browser' : 'auth/popup-blocked';
+      isSigningIn = false;
+      return Promise.reject(e);
     }
 
     return signInWithPopup(authInstance, providerInstance)
@@ -1004,9 +1084,10 @@ function waitForAuthorizedUser() {
 
     if (!redirectUser && !redirectNotice && cameFromRedirect && !authInstance.currentUser) {
       redirectNotice = {
-        text: 'Your browser did not keep the Google Sign-In session after redirecting back (common when third-party cookies are blocked). Tap "Sign in with Google" to use pop-up sign-in, or open this link directly in Chrome/Safari.',
+        text: 'Your browser blocked the Google Sign-In redirect session (third-party cookies blocked for firebaseapp.com). Open this link in Chrome or Safari and allow pop-ups, or use the "Continue with Google" button below.',
         copyHost: '',
-        showOpenTab: isEmbeddedFrame(),
+        showOpenTab: true,
+        showCopyLink: true,
         showRedirectBtn: false,
       };
     }
